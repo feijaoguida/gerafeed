@@ -1,7 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import { getConfig } from "@/lib/config";
-import { PromptSettings, GeneratedArticle, CompletionLevel } from "./ai/types";
+import {
+  PromptSettings,
+  GeneratedArticle,
+  CompletionLevel,
+  SummaryLength,
+} from "./ai/types";
 import { getActiveAIProvider } from "./ai/service";
+import {
+  LONG_CONTENT_CHAR_THRESHOLD,
+  generateLongArticleWithMapReduce,
+} from "./ai/long-content-pipeline";
 import { processAndStoreImage } from "./imageProcessor";
 import { scrapeArticleContent } from "@/lib/scraper";
 import {
@@ -43,6 +52,7 @@ export async function processArticleWithAi(
   options?: {
     force?: boolean;
     completionLevel?: CompletionLevel;
+    summaryLength?: SummaryLength;
     onProgress?: (event: AiProgressEvent) => void;
   }
 ) {
@@ -113,15 +123,38 @@ export async function processArticleWithAi(
     message: "Reescrevendo matéria com IA e processando imagem...",
   });
 
+  const rawSourceText =
+    originalContent?.trim() ||
+    article.originalDescription?.trim() ||
+    article.originalTitle ||
+    "";
+  const shouldUseMapReduce =
+    rawSourceText.length > LONG_CONTENT_CHAR_THRESHOLD &&
+    options?.completionLevel !== "FORMAT_ONLY";
+
+  const generateInput = {
+    originalTitle: article.originalTitle || article.title || "",
+    originalDescription: article.originalDescription,
+    originalContent,
+    categories,
+    promptSettings,
+    completionLevel: options?.completionLevel,
+    summaryLength: options?.summaryLength,
+  };
+
   const [aiResult, processedImageUrl] = await Promise.all([
-    provider.generateArticle({
-      originalTitle: article.originalTitle || article.title || "",
-      originalDescription: article.originalDescription,
-      originalContent,
-      categories,
-      promptSettings,
-      completionLevel: options?.completionLevel,
-    }),
+    shouldUseMapReduce
+      ? generateLongArticleWithMapReduce({
+          provider,
+          input: generateInput,
+          onProgress: (message, progress) =>
+            options?.onProgress?.({
+              step: "generating",
+              progress,
+              message,
+            }),
+        }).then((res) => res.article)
+      : provider.generateArticle(generateInput),
     article.originalImageUrl
       ? processAndStoreImage(article.originalImageUrl, articleId).catch((imgErr) => {
           console.warn(`[AI Process] Falha ao processar imagem de capa:`, imgErr);

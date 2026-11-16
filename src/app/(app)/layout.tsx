@@ -3,7 +3,11 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/sidebar";
 import { auth, DEFAULT_WORKSPACE_ID } from "@/auth";
-import { BillingService, AFFILIATE_FEATURES } from "@/lib/billing";
+import {
+  BillingService,
+  AFFILIATE_FEATURES,
+  PUBLISHING_FEATURES,
+} from "@/lib/billing";
 
 export const metadata: Metadata = {
   robots: {
@@ -33,13 +37,18 @@ export default async function AppLayout({
     session.user.workspaceId || session.workspaceId || DEFAULT_WORKSPACE_ID;
 
   let hasAffiliateModule = false;
+  let hasManualCreation = false;
   try {
-    hasAffiliateModule = await BillingService.hasFeature(
-      workspaceId,
-      AFFILIATE_FEATURES.MODULE
-    );
+    [hasAffiliateModule, hasManualCreation] = await Promise.all([
+      BillingService.hasFeature(workspaceId, AFFILIATE_FEATURES.MODULE),
+      BillingService.hasFeature(
+        workspaceId,
+        PUBLISHING_FEATURES.MANUAL_CREATION
+      ),
+    ]);
   } catch {
     hasAffiliateModule = false;
+    hasManualCreation = false;
   }
 
   return (
@@ -52,6 +61,7 @@ export default async function AppLayout({
         <Sidebar
           isSuperAdmin={isSuperAdmin}
           hasAffiliateModule={hasAffiliateModule}
+          hasManualCreation={hasManualCreation}
         />
       </Suspense>
       <div className="flex-1 min-w-0 flex flex-col">{children}</div>

@@ -551,5 +551,14 @@ Uma task por vez. Discovered Work fora do escopo deve ser registrado e não impl
 - Toda coleta remota de URLs (importação de afiliados, feeds RSS em `src/lib/rss.ts` e scraper em `src/lib/scraper.ts`) deve validar DNS/IP com `validateSafeRemoteUrl` (`src/lib/affiliate/ssrf.ts`), bloqueando loopback (`127.0.0.1`, `::1`), link-local (`169.254.169.254`) e redes privadas RFC 1918.
 - Erros internos do Prisma/PostgreSQL nunca podem ser retornados em texto cru no JSON de resposta ao cliente (`getSafeClientErrorMessage` / `handleApiError`).
 
+# Phase 42. Regras de Transcrição Multimídia (YouTube, Instagram, Áudio MP3) e UX Mobile-First
+
+## Extração de Mídia e Segurança Anti-SSRF / Zero Shell Execution
+- Nunca utilizar `child_process.exec`, `execSync` ou `spawn` (como `yt-dlp` ou `ffmpeg`) com URLs ou arquivos enviados pelo usuário. Toda extração e transcrição deve operar 100% via HTTP/HTTPS seguro e buffers em memória compatíveis com Serverless/Vercel.
+- URLs enviadas para `/api/articles/transcribe` devem passar por allow-list estrita de domínios (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `youtu.be`, `instagram.com`, `www.instagram.com`) e validação Anti-SSRF (`validateSafeRemoteUrl`).
+- Uploads de áudio (`.mp3`, `.m4a`, `.ogg`, `.wav`, `.webm`) devem validar **Magic Bytes** binários no servidor, respeitar o limite máximo de **25 MB** e ser processados exclusivamente em memória sem salvar arquivos executáveis no web root.
+- Toda transcrição deve reutilizar as credenciais de IA do Workspace (OpenAI Whisper, Groq/OpenAI-Compatible ou Google Gemini Multimodal) de forma isolada por tenant (`workspaceId`).
+
+
 
 

@@ -61,6 +61,27 @@ export const SEED_FEATURES = [
     valueType: "BOOLEAN" as const,
     active: true,
   },
+  {
+    key: "manual_article_creation",
+    name: "Criar Matéria / Pauta Manual",
+    description: "Habilita a tela Criar Matéria / Pauta a partir de textos, anotações, entrevistas e upload de fotos.",
+    valueType: "BOOLEAN" as const,
+    active: true,
+  },
+  {
+    key: "media_link_transcription",
+    name: "Transcrição YouTube / Instagram",
+    description: "Habilita a aba YouTube / Instagram na criação de matérias para ler legendas e transcrever vídeos/Reels.",
+    valueType: "BOOLEAN" as const,
+    active: true,
+  },
+  {
+    key: "audio_mp3_transcription",
+    name: "Transcrição Áudio MP3 / Voz",
+    description: "Habilita a aba Áudio MP3 / Voz (upload de áudio e gravação direta por microfone) na criação de matérias.",
+    valueType: "BOOLEAN" as const,
+    active: true,
+  },
 ];
 
 export class BillingService {

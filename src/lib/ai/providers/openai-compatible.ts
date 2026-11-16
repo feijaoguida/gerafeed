@@ -20,9 +20,90 @@ export class OpenAICompatibleProvider implements AIProvider {
     this.baseUrl = config.baseUrl || "https://api.deepseek.com/v1";
   }
 
-  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
-    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
+  private async readSseOrJsonContent(
+    res: Response,
+    inactivityTimeoutMs: number
+  ): Promise<string> {
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
 
+    if (!contentType.includes("text/event-stream") || !res.body) {
+      const data = await res.json();
+      const rawContent = data.choices?.[0]?.message?.content;
+      if (!rawContent) {
+        throw new Error("A API OpenAI-Compatible não retornou nenhum texto.");
+      }
+      return rawContent;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const parts: string[] = [];
+
+    const readWithIdleTimeout = async () => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        return await Promise.race([
+          reader.read(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              reject(
+                new DOMException(
+                  "The operation was aborted due to timeout",
+                  "TimeoutError"
+                )
+              );
+            }, inactivityTimeoutMs);
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    };
+
+    try {
+      while (true) {
+        const { value, done } = await readWithIdleTimeout();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+          try {
+            const parsed = JSON.parse(payload) as {
+              choices?: Array<{ delta?: { content?: string } }>;
+            };
+            const token = parsed.choices?.[0]?.delta?.content;
+            if (typeof token === "string" && token.length > 0) {
+              parts.push(token);
+            }
+          } catch {
+            // Ignore partial/keepalive SSE comments
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const combined = parts.join("").trim();
+    if (!combined) {
+      throw new Error("A API OpenAI-Compatible não retornou nenhum texto.");
+    }
+    return combined;
+  }
+
+  async completePrompt(
+    systemPrompt: string,
+    userPrompt: string,
+    options?: { temperature?: number; timeoutMs?: number }
+  ): Promise<string> {
     const cleanBaseUrl = this.baseUrl.replace(/\/+$/, "");
     const endpoint = cleanBaseUrl.endsWith("/chat/completions")
       ? cleanBaseUrl
@@ -35,30 +116,52 @@ export class OpenAICompatibleProvider implements AIProvider {
       headers["Authorization"] = `Bearer ${this.apiKey}`;
     }
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
+    const isOpenRouter = cleanBaseUrl.toLowerCase().includes("openrouter.ai");
+    const timeoutMs = options?.timeoutMs ?? 120000;
+
+    const sendRequest = async (includeReasoningOff: boolean) => {
+      const payload: Record<string, unknown> = {
         model: this.model,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.7,
-      }),
-      signal: AbortSignal.timeout(45000),
-    });
+        temperature: options?.temperature ?? 0.7,
+        stream: true,
+      };
+      if (includeReasoningOff) {
+        payload.reasoning = { enabled: false };
+      }
+
+      return fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    };
+
+    let res = await sendRequest(isOpenRouter);
+    if (!res.ok && res.status === 400 && isOpenRouter) {
+      res = await sendRequest(false);
+    }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      throw new Error(`Erro na API OpenAI-Compatible (${res.status}): ${errText.substring(0, 200)}`);
+      throw new Error(
+        `Erro na API OpenAI-Compatible (${res.status}): ${errText.substring(0, 200)}`
+      );
     }
 
-    const data = await res.json();
-    const rawContent = data.choices?.[0]?.message?.content;
-    if (!rawContent) {
-      throw new Error("A API OpenAI-Compatible não retornou nenhum texto.");
-    }
+    return this.readSseOrJsonContent(res, Math.min(timeoutMs, 90000));
+  }
+
+  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
+    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
+    const rawContent = await this.completePrompt(systemPrompt, userPrompt, {
+      temperature: 0.7,
+      timeoutMs: 120000,
+    });
 
     const parsed = parseAIJsonResponse<Record<string, unknown>>(rawContent);
 

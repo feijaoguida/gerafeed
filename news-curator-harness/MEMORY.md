@@ -598,4 +598,22 @@ A contratação de planos no Asaas deve ser feita gerando a assinatura (`POST /v
   - Cache imutável `Cache-Control: public, max-age=31536000, immutable` aplicado para assets dinâmicos em `/modified-images/:path*`.
 
 
+# Phase 42 — Transcrição Multimídia (YouTube, Instagram, Áudio MP3/Voz) e UX Mobile-First
+
+- **Arquitetura em Cascata Livre de Binários Externos**:
+  - Não utiliza `yt-dlp`, `ffmpeg` ou `child_process`, preservando compatibilidade serverless/Vercel.
+  - `src/lib/media/url-parser.ts` restringe domínios à allow-list oficial (`youtube.com`, `www.youtube.com`, `m.youtube.com`, `youtu.be`, `instagram.com`, `www.instagram.com`) combinada com `validateSafeRemoteUrl` contra SSRF.
+  - YouTube (`src/lib/media/youtube-extractor.ts`): extrai `INNERTUBE_API_KEY` da página `watch`, consulta `youtubei/v1/player?key=...` com clientes `ANDROID` (`20.10.38`) e `IOS` (`20.10.4`) para evitar bloqueio POT no `timedtext` web, fazendo fallback para tracks HTML + `SUPADATA_API_KEY` opcional + descrição; se não houver legenda, `POST /api/articles/transcribe` recorre a `transcribeYouTubeUrlWithGemini` (`fileData.fileUri`) enviando a chave via header `x-goog-api-key`.
+  - Instagram (`src/lib/media/instagram-extractor.ts`): tenta `/p/{shortcode}/embed/captioned/` (legenda + stream `.mp4` em CDN validado contra SSRF até 25MB) + meta tags HTML + `SUPADATA_API_KEY`; na rota `/api/articles/transcribe`, thumbnails do CDN do Instagram são convertidas server-side via Sharp em Data URI (`tryConvertRemoteThumbnailToDataUri`) para evitar bloqueio `Cross-Origin-Resource-Policy: same-origin` e expiração de assinatura.
+- **Validação Binária, Aba Dedicada Áudio & Vídeo e Transcrição Multi-Provider (`src/lib/ai/transcription.ts`, `/api/ai/transcription/config`)**:
+  - `validateAudioBuffer` valida tamanho (`128B` a `25MB`), extensões/MIME permitidos e Magic Bytes (`ID3`/sync frame para MP3, `ftyp` para M4A/MP4, `OggS` para OGG/Opus, `RIFF/WAVE` para WAV, `0x1A45DFA3` para WebM), descartando qualquer nome de arquivo do usuário com UUID aleatório.
+  - Configuração dedicada em `transcriptionSettings` com UI na aba **Áudio & Vídeo (Transcrição)** em `/settings/ai` (`/api/ai/transcription/config` e `/api/ai/transcription/test`), seguindo o mesmo padrão de herança da IA de Imagens: checkbox *Reaproveitar a mesma chave da IA de Texto* (`useSameKeyAsTextAi`) ou chave dedicada criptografada com AES-256-GCM para **Groq Whisper**, **Google Gemini Multimodal**, **OpenAI Whisper** ou **OpenRouter Multimodal** (`input_audio`), além de campo opcional criptografado para `supadataApiKey`.
+- **Headers de Navegador para Gravação de Voz & Áudio Local (`next.config.ts`)**:
+  - `Permissions-Policy` ajustado de `microphone=()` para `microphone=(self)` (mantendo `camera=()`) e `Content-Security-Policy` recebeu `media-src 'self' blob: data:` para viabilizar `MediaRecorder API` e pré-escuta `<audio controls src={blobUrl}>` no celular.
+- **Modo Resumo (`SUMMARY`) & Pipeline Map-Reduce para Transcrições Longas (`src/lib/ai/chunking.ts`, `src/lib/ai/long-content-pipeline.ts`)**:
+  - `CompletionLevel` inclui `"SUMMARY"` com seleção de tamanho `SummaryLength` (`SHORT` 350–500w, `MEDIUM` 650–900w, `LONG` 1.000–1.500w), sempre formatado em HTML editorial.
+  - Em `ManualArticleCreator`, **Título**, **Site WordPress** e **Categoria** ficam posicionados antes das abas *Texto / YouTube / Áudio*.
+  - Textos acima de `6.500` caracteres (`LONG_CONTENT_CHAR_THRESHOLD`) fora do modo `FORMAT_ONLY` acionam automaticamente `generateLongArticleWithMapReduce` em `src/lib/ai.ts`: Chunking Semântico com overlap ~10% → Map paralelo (`concurrency = 3` com retry backoff) → Reduce Hierárquico (lotes de 5) → Planejamento Editorial + Redação HTML → Validação de Cobertura e Fidelidade, com timeout dos provedores elevado para `120s` e payload máximo em `/api/articles/manual` ampliado para `500.000` caracteres.
+
+
 

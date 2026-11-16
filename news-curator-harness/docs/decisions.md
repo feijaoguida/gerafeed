@@ -703,3 +703,40 @@ Decisões:
    - Todas as falhas de validação de cupom, bloqueios de 3ª tentativa de site e erros de comunicação com o Asaas geram registros estruturados em `SystemErrorLog` via `logSystemError` / `handleApiError`.
 
 
+## ADR-098 — Transcrição Multimídia (YouTube, Instagram, Áudio MP3) em Cascata e UX Mobile-First (Phase 42)
+Status: Accepted (Planejado e autorizado em 2026-11-15; Tasks 309 a 313).
+
+Contexto:
+O usuário solicitou a opção de enviar um link do Instagram e/ou do YouTube para ler e gerar a transcrição para criar a matéria, a opção de enviar um arquivo de áudio MP3 (e formatos mobile / gravação por microfone), e que a tela seja 100% responsiva para acesso fácil via celular.
+
+Decisões:
+1. **Pipeline Híbrido em Cascata para YouTube e Instagram (Compatível com Serverless/Vercel, Zero `exec`/`spawn`)**:
+   - **YouTube**: 1º Metadados via `oEmbed` + Legendas Nativas (`innertube`/`timedtext`); 2º Google Gemini Multimodal direto via `fileData.fileUri` (sem bloqueio de IP em serverless e capaz de transcrever vídeos sem legenda); 3º Contingência opcional via `SUPADATA_API_KEY` ou descrição completa.
+   - **Instagram**: 1º Extração via endpoint público `/p/{shortcode}/embed/captioned/` e OpenGraph (capturando a legenda escrita `caption` + stream `.mp4` em memória validado via Anti-SSRF para transcrição de áudio); 2º Contingência opcional via `SUPADATA_API_KEY`.
+2. **Serviço Multi-Provider de Transcrição de Áudio (`AudioTranscriptionService`)**:
+   - Reaproveita automaticamente as chaves de IA já configuradas no Workspace (`openai` / `openai-compatible` / Groq com `whisper-1` ou `whisper-large-v3-turbo`, e `gemini` com `inlineData` base64 `audio/*`).
+   - Aplica validação binária estrita de **Magic Bytes** (`.mp3`, `.m4a`, `.ogg`, `.wav`, `.webm`) e limite máximo de **25 MB** em memória.
+3. **Fluxo Duplo e Experiência Mobile-First (`/publishing/manual`)**:
+   - Oferece tanto o botão *"Extrair Transcrição (para revisar antes)"* quanto *"Transcrever e Criar Matéria em 1 Clique"*, além de atalho para usar a capa (*thumbnail*) do vídeo e gravador de voz integrado (`MediaRecorder`).
+   - Layout mobile-first com `pt-16 lg:pt-8` (sem sobreposição do botão hambúrguer da `Sidebar`), abas táteis $\ge 48\text{px}$, grid `2x2` para os 4 níveis no celular e barra de ação *sticky* inferior.
+
+
+## ADR-099 — Modo Resumo Editorial (Curto/Médio/Longo) e Pipeline Map-Reduce com Chunking Semântico para Transcrições Longas
+Status: Accepted & Implemented (2026-11-16).
+
+Contexto:
+Entrevistas longas (1 a 2 horas) enviadas via YouTube, Instagram, Áudio MP3 ou Texto atingem facilmente dezenas de milhares de caracteres, estourando o timeout anterior de 45s dos provedores de IA (`TimeoutError`) e degradando a cobertura quando processadas em prompt monolítico único. Além disso, usuários precisavam do 5º modo editorial (**Resumo** em versões Curto, Médio e Longo totalmente formatadas em HTML) e da escolha antecipada de Título, Site e Categoria antes de colar link ou gravar áudio.
+
+Decisões:
+1. **Adaptação Direta para o Monólito Next.js (Zero NestJS / Filas Externas)**:
+   - Implementados `src/lib/ai/chunking.ts` e `src/lib/ai/long-content-pipeline.ts` em TypeScript puro, sem adicionar NestJS, Redis, BullMQ ou microserviços.
+   - A orquestração ocorre via `completePrompt` adicionado em todos os provedores (`OpenAI`, `Gemini`, `Anthropic`, `OpenAI-Compatible`), com timeout elevado de `45s` para `120s` e limite de entrada em `/api/articles/manual` ampliado de `100.000` para `500.000` caracteres (`maxDuration = 300`).
+2. **Ativação Automática por Limiar (`> 6.500` caracteres)**:
+   - Textos curtos (`<= 6.500` chars) e o modo `FORMAT_ONLY` preservam execução rápida em chamada única.
+   - Transcrições longas (`> 6.500` chars) com `completionLevel !== "FORMAT_ONLY"` executam automaticamente: Chunking Semântico (~1.500 tokens / overlap ~10%) → Map paralelo (`concurrency = 3` com retry backoff) → Reduce Hierárquico (lotes de 5) → Planejamento Editorial + Redação HTML formatada → Validação de Cobertura e Revisão Direcionada.
+3. **5º Modo Editorial `SUMMARY` (`SHORT` | `MEDIUM` | `LONG`) + Ordem de Metadados**:
+   - `CompletionLevel` ampliado para `"FORMAT_ONLY" | "LIGHT" | "MEDIUM" | "LARGE" | "SUMMARY"` com `SummaryLength` (`SHORT` 350–500w, `MEDIUM` 650–900w, `LONG` 1.000–1.500w), sempre entregando HTML editorial estruturado e mantendo a transcrição original intacta em `article.originalContent`.
+   - Campos de Título, Site WordPress Destino e Categoria movidos em `ManualArticleCreator` para antes das abas *Texto / YouTube / Áudio*.
+
+
+

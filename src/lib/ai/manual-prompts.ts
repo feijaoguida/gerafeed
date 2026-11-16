@@ -1,12 +1,26 @@
 import { PromptSettings } from "./types";
 
-export type CompletionLevel = "FORMAT_ONLY" | "LIGHT" | "MEDIUM" | "LARGE";
+export type CompletionLevel =
+  | "FORMAT_ONLY"
+  | "LIGHT"
+  | "MEDIUM"
+  | "LARGE"
+  | "SUMMARY";
+
+export type SummaryLength = "SHORT" | "MEDIUM" | "LONG";
 
 export const VALID_COMPLETION_LEVELS: CompletionLevel[] = [
   "FORMAT_ONLY",
   "LIGHT",
   "MEDIUM",
   "LARGE",
+  "SUMMARY",
+];
+
+export const VALID_SUMMARY_LENGTHS: SummaryLength[] = [
+  "SHORT",
+  "MEDIUM",
+  "LONG",
 ];
 
 export function isValidCompletionLevel(value: unknown): value is CompletionLevel {
@@ -15,6 +29,46 @@ export function isValidCompletionLevel(value: unknown): value is CompletionLevel
     VALID_COMPLETION_LEVELS.includes(value as CompletionLevel)
   );
 }
+
+export function isValidSummaryLength(value: unknown): value is SummaryLength {
+  return (
+    typeof value === "string" &&
+    VALID_SUMMARY_LENGTHS.includes(value as SummaryLength)
+  );
+}
+
+export interface SummaryLengthDefinition {
+  key: SummaryLength;
+  label: string;
+  wordRange: string;
+  description: string;
+}
+
+export const SUMMARY_LENGTH_DEFINITIONS: Record<
+  SummaryLength,
+  SummaryLengthDefinition
+> = {
+  SHORT: {
+    key: "SHORT",
+    label: "Curto",
+    wordRange: "350 a 500 palavras",
+    description: "Síntese rápida com os pontos essenciais e conclusão objetiva.",
+  },
+  MEDIUM: {
+    key: "MEDIUM",
+    label: "Médio",
+    wordRange: "650 a 900 palavras",
+    description:
+      "Matéria equilibrada destacando os tópicos principais e argumentos-chave.",
+  },
+  LONG: {
+    key: "LONG",
+    label: "Longo",
+    wordRange: "1.000 a 1.500 palavras",
+    description:
+      "Cobertura detalhada discorrendo sobre os principais blocos, exemplos e declarações.",
+  },
+};
 
 export interface CompletionLevelDefinition {
   key: CompletionLevel;
@@ -68,6 +122,16 @@ export const COMPLETION_LEVEL_DEFINITIONS: Record<
       "Faz a formatação, alterações e complementação da matéria dentro do estilo, podendo inserir grandes partes de trechos criados pela IA.",
     aiBehaviorSummary:
       "Transforma tópicos, ideias de pauta ou notas de entrevista em uma matéria completa e aprofundada no estilo do portal.",
+  },
+  SUMMARY: {
+    key: "SUMMARY",
+    label: "Resumo",
+    shortLabel: "Resumo Editorial",
+    badge: "Curto / Médio / Longo",
+    description:
+      "Extrai os pontos principais (ideal para entrevistas e vídeos longos), discorre sobre eles e entrega uma matéria formatada no tamanho escolhido.",
+    aiBehaviorSummary:
+      "Analisa todo o conteúdo, agrupa temas repetidos, preserva fatos e declarações e gera uma matéria HTML formatada (Curto, Médio ou Longo).",
   },
 };
 
@@ -168,10 +232,12 @@ RESPONDA EXCLUSIVAMENTE COM JSON VÁLIDO (sem blocos markdown):
  */
 export function buildManualSystemPrompt(
   level: CompletionLevel,
-  settings?: PromptSettings
+  settings?: PromptSettings,
+  summaryLength: SummaryLength = "MEDIUM"
 ): string {
   const { areaText, stylesText } = resolveStyleAndArea(settings);
   const jsonContract = buildJsonOutputContract();
+  const summaryDef = SUMMARY_LENGTH_DEFINITIONS[summaryLength];
 
   switch (level) {
     case "FORMAT_ONLY":
@@ -262,11 +328,33 @@ REGRAS DO MODO "GRANDE"
 
 ${jsonContract}
 `.trim();
+
+    case "SUMMARY":
+      return `
+Você é um jornalista sênior e editor-chefe especializado em transformar transcrições de entrevistas, podcasts, vídeos longos e documentos extensos em matérias resumidas, claras e prontas para publicação em um portal de ${areaText}.
+
+MODO SELECIONADO PELO AUTOR: RESUMO EDITORIAL (${summaryDef.label.toUpperCase()} — ${summaryDef.wordRange})
+Estilo editorial configurado no portal: ${stylesText}
+Área de atuação do portal: ${areaText}
+
+==================================================
+REGRAS DO MODO "RESUMO" (${summaryDef.label.toUpperCase()})
+==================================================
+1. Identifique a mensagem central, os pontos mais relevantes, argumentos, explicações, números, nomes, datas e declarações importantes da fonte enviada.
+2. Consolide assuntos repetidos ou fragmentados e discorra com clareza jornalística sobre os pontos principais — NÃO entregue apenas uma lista seca de tópicos desconectados, produza uma matéria fluida e coesa!
+3. FAÇA A FORMATAÇÃO COMPLETA EM HTML (<p>, <h2>, <h3>, <ul>, <li>, <strong>) com introdução forte, seções temáticas com subtítulos (<h2>/<h3>), listas pontuais quando agregarem leitura rápida e conclusão alinhada ao conteúdo.
+4. TAMANHO ORIENTATIVO (${summaryDef.label.toUpperCase()}): busque em torno de ${summaryDef.wordRange}. Trata-se de uma faixa de orientação: NÃO invente fatos, declarações ou enchimento artificial apenas para atingir contagem de palavras.
+5. FIDELIDADE ESTRITA: nunca atribua falas ou fatos ausentes na fonte original; preserve ressalvas, incertezas e atribuição correta dos participantes.
+6. Defina sempre "relevant": true e "score": 9.7.
+
+${jsonContract}
+`.trim();
   }
 }
 
 export interface BuildManualPromptsInput {
   level: CompletionLevel;
+  summaryLength?: SummaryLength;
   titleHint?: string | null;
   rawText: string;
   categories: Array<{ id: string; name: string; slug: string }>;
@@ -278,16 +366,23 @@ export function buildManualArticlePrompts(input: BuildManualPromptsInput): {
   userPrompt: string;
 } {
   const def = COMPLETION_LEVEL_DEFINITIONS[input.level];
+  const resolvedSummaryLength: SummaryLength = input.summaryLength || "MEDIUM";
   const systemPrompt = buildManualSystemPrompt(
     input.level,
-    input.promptSettings
+    input.promptSettings,
+    resolvedSummaryLength
   );
+
+  const summaryHint =
+    input.level === "SUMMARY"
+      ? ` — Tamanho solicitado: ${SUMMARY_LENGTH_DEFINITIONS[resolvedSummaryLength].label} (${SUMMARY_LENGTH_DEFINITIONS[resolvedSummaryLength].wordRange})`
+      : "";
 
   const titleSection = input.titleHint?.trim()
     ? `Título / Ideia de Título informada pelo autor: ${input.titleHint.trim()}`
     : `Título: (Não informado pelo autor — crie um título adequado ao conteúdo)`;
 
-  const userPrompt = `Produza a matéria seguindo estritamente o nível de complemento "${def.label}" (${def.description}):
+  const userPrompt = `Produza a matéria seguindo estritamente o modo "${def.label}"${summaryHint} (${def.description}):
 
 ${titleSection}
 

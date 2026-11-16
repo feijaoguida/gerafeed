@@ -42,9 +42,11 @@ import { Logo } from "@/components/brand/logo";
 export function Sidebar({
   isSuperAdmin = false,
   hasAffiliateModule = false,
+  hasManualCreation = true,
 }: {
   isSuperAdmin?: boolean;
   hasAffiliateModule?: boolean;
+  hasManualCreation?: boolean;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -121,6 +123,7 @@ export function Sidebar({
                 label="Criar Matéria / Pauta"
                 icon={<FileEdit className="w-4 h-4 text-primary" />}
                 active={isActive("/publishing/manual")}
+                badge={!hasManualCreation ? "PRO" : undefined}
                 onClick={() => setIsMobileOpen(false)}
               />
               <SidebarItem

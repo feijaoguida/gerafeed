@@ -20,9 +20,11 @@ export class AnthropicProvider implements AIProvider {
     this.baseUrl = config.baseUrl || "https://api.anthropic.com";
   }
 
-  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
-    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
-
+  async completePrompt(
+    systemPrompt: string,
+    userPrompt: string,
+    options?: { temperature?: number; timeoutMs?: number }
+  ): Promise<string> {
     const endpoint = `${this.baseUrl.replace(/\/+$/, "")}/v1/messages`;
 
     const res = await fetch(endpoint, {
@@ -35,15 +37,20 @@ export class AnthropicProvider implements AIProvider {
       body: JSON.stringify({
         model: this.model,
         max_tokens: 4096,
+        ...(typeof options?.temperature === "number"
+          ? { temperature: options.temperature }
+          : {}),
         system: `${systemPrompt}\n\nResponda APENAS em JSON válido sem marcações markdown extra.`,
         messages: [{ role: "user", content: userPrompt }],
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 120000),
     });
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      throw new Error(`Erro na API da Anthropic Claude (${res.status}): ${errText.substring(0, 200)}`);
+      throw new Error(
+        `Erro na API da Anthropic Claude (${res.status}): ${errText.substring(0, 200)}`
+      );
     }
 
     const data = await res.json();
@@ -51,6 +58,14 @@ export class AnthropicProvider implements AIProvider {
     if (!rawContent) {
       throw new Error("A API do Claude não retornou nenhum texto.");
     }
+    return rawContent;
+  }
+
+  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
+    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
+    const rawContent = await this.completePrompt(systemPrompt, userPrompt, {
+      timeoutMs: 120000,
+    });
 
     const parsed = parseAIJsonResponse<Record<string, unknown>>(rawContent);
 

@@ -81,7 +81,7 @@ Plano: [Phase 39](../PLAN-phase39-coupons-plan-history-and-site-antifraud.md). T
 
 # Phase 40 Tasks — Hardening de Segurança Pré-Produção (Auditoria de 20 Pontos)
 
-Plano: [Phase 40](../PLAN-phase40-security-hardening-and-pre-production-audit.md). Tasks `297`–`302` TODO.
+Plano: [Phase 40](../PLAN-phase40-security-hardening-and-pre-production-audit.md). Tasks `297`–`302` DONE.
 
 | Task | Objetivo |
 |---|---|
@@ -91,6 +91,32 @@ Plano: [Phase 40](../PLAN-phase40-security-hardening-and-pre-production-audit.md
 | [300](300-xss-html-sanitization-and-ssrf-rss-scraper-guard.md) | Sanitização HTML contra Stored XSS (`src/lib/security/sanitize-html.ts`) e Proteção Anti-SSRF na Coleta RSS (`src/lib/rss.ts`) e Scraper (`src/lib/scraper.ts`) |
 | [301](301-security-headers-error-masking-and-log-hygiene.md) | Security Headers (`next.config.ts`), Mascaramento Seguro de Erros Internos do Prisma nas APIs e Higienização de PII em Logs |
 | [302](302-phase40-security-audit-e2e-and-hardening.md) | Suíte E2E de Testes de Segurança (20 Pontos & Abuse Cases), TypeScript, ESLint, Build de Produção e Evidências |
+
+# Phase 41 Tasks — Performance e Escalabilidade SaaS Multi-Tenant (Auditoria dos 8 Pilares)
+
+Plano: [Phase 41](../PLAN-phase41-performance-and-scalability-8-pillars.md). Tasks `303`–`308` DONE.
+
+| Task | Objetivo |
+|---|---|
+| [303](303-multi-tenant-composite-indexes-and-pool.md) | Índices Compostos Multi-Tenant (`prisma/schema.prisma`), sincronização com o PostgreSQL (`npx prisma db push`) e ajuste de `idleTimeoutMillis: 15000` em `src/lib/prisma.ts` |
+| [304](304-queries-pagination-select-and-n-plus-1.md) | Paginação obrigatória e `select` explícito em `/api/articles` e `/api/billing/invoices`, eliminação de N+1 com `groupBy` em `/api/backoffice/companies`, `$transaction` em categorias WordPress e otimização em `rss.ts`, `analytics-service.ts` e `publication-sync.ts` |
+| [305](305-integrations-timeouts-parallelism-and-async.md) | Timeouts estritos (`AbortSignal.timeout` e SMTP) em Asaas, WordPress, WooCommerce, IA e DALL-E, paralelismo com `Promise.all` / `Promise.allSettled` e desacoplamento assíncrono em `offer-service.ts` |
+| [306](306-ai-streaming-progress-sse.md) | Streaming SSE (`ReadableStream` / `text/event-stream`) de progresso em tempo real em `POST /api/articles/[id]/process-ai` e `src/lib/ai.ts` mantendo compatibilidade JSON |
+| [307](307-frontend-debounce-optimistic-ui-and-next-config.md) | Hook `useDebounce` em buscas/filtros (`ProductList`, `CompanyList`, `ErrorLogsViewer`, `RssPublishingQueue`), deduplicação `useRef` em `AffiliateBlockManager`, *Optimistic UI* em `OfferList` e otimizações em `next.config.ts` |
+| [308](308-phase41-performance-8-pillars-e2e-and-hardening.md) | Suíte E2E de Auditoria dos 8 Pilares (`scripts/phase41/test-performance-8-pillars-e2e.ts`), TypeScript, ESLint, Build de Produção e Evidências |
+
+# Phase 42 Tasks — Transcrição de Links do YouTube e Instagram, Envio/Gravação de Áudio MP3 e UX Mobile-First
+
+Plano: [Phase 42](../PLAN-phase42-youtube-instagram-audio-transcription-mobile.md). Tasks `309`–`313` DONE.
+
+| Task | Objetivo |
+|---|---|
+| [309](309-media-url-parser-and-youtube-instagram-extractors.md) | Parser Anti-SSRF de URLs de mídia (`src/lib/media/url-parser.ts`) e extratores em cascata do YouTube (`src/lib/media/youtube-extractor.ts`) e Instagram (`src/lib/media/instagram-extractor.ts`) |
+| [310](310-multi-provider-audio-transcription-service.md) | Validador binário de Magic Bytes de áudio ($\le 25\text{MB}$) e `AudioTranscriptionService` multi-provider (`src/lib/ai/transcription.ts`) |
+| [311](311-transcribe-api-endpoint-and-security-guards.md) | Endpoint unificado `POST /api/articles/transcribe` (JSON `{ url }` e `multipart/form-data` `file`) com isolamento multi-tenant, rate limiting e logs em `SystemErrorLog` |
+| [312](312-mobile-first-multimedia-article-creator-ui.md) | Interface Mobile-First em `/publishing/manual` e `ManualArticleCreator` com Abas (*Texto*, *YouTube/Instagram*, *Áudio MP3/Voz*), gravador de microfone, botão *Colar*, capa do vídeo e fluxo de 1-clique |
+| [313](313-phase42-e2e-tests-security-audit-and-hardening.md) | Suíte E2E `scripts/phase42/test-transcription-and-mobile-e2e.ts`, Security Scanner, Auditoria de Segurança, TypeScript, ESLint, Build de Produção e Evidências |
+
 
 
 

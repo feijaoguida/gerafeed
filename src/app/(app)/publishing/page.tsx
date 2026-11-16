@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { auth, DEFAULT_WORKSPACE_ID } from "@/auth";
-import { BillingService, AFFILIATE_FEATURES } from "@/lib/billing";
+import {
+  BillingService,
+  AFFILIATE_FEATURES,
+  PUBLISHING_FEATURES,
+} from "@/lib/billing";
 import {
   Send,
   Newspaper,
@@ -27,13 +31,18 @@ export default async function PublishingCenterPage() {
     session?.user?.workspaceId || session?.workspaceId || DEFAULT_WORKSPACE_ID;
 
   let hasAffiliateModule = false;
+  let hasManualCreation = false;
   try {
-    hasAffiliateModule = await BillingService.hasFeature(
-      workspaceId,
-      AFFILIATE_FEATURES.MODULE
-    );
+    [hasAffiliateModule, hasManualCreation] = await Promise.all([
+      BillingService.hasFeature(workspaceId, AFFILIATE_FEATURES.MODULE),
+      BillingService.hasFeature(
+        workspaceId,
+        PUBLISHING_FEATURES.MANUAL_CREATION
+      ),
+    ]);
   } catch {
     hasAffiliateModule = false;
+    hasManualCreation = false;
   }
 
   return (
@@ -61,10 +70,10 @@ export default async function PublishingCenterPage() {
 
             <div className="space-y-1.5">
               <CardTitle className="text-xl">
-                Criar Matéria por Texto / Pauta
+                Criar Matéria por Texto, Vídeo ou Áudio
               </CardTitle>
               <CardDescription className="text-xs leading-relaxed">
-                Escreva ideias de pauta, notas de entrevista ou pedaços de texto, escolha entre 4 níveis de complemento da IA (Formatar, Leve, Média, Grande) e envie ou gere fotos.
+                Escreva pautas, envie links do YouTube ou Instagram Reels, faça upload ou grave áudio MP3 para transcrever com IA, escolha entre 4 níveis de complemento e adicione ou gere fotos.
               </CardDescription>
             </div>
           </CardHeader>
@@ -77,7 +86,7 @@ export default async function PublishingCenterPage() {
               <ul className="space-y-2 text-xs text-foreground/90 font-medium">
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#00C2A8] shrink-0" />
-                  <span>1. Cole seu texto, pedaços de pauta ou entrevista</span>
+                  <span>1. Envie texto, link (YouTube/Instagram) ou áudio MP3</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#00C2A8] shrink-0" />
@@ -96,17 +105,31 @@ export default async function PublishingCenterPage() {
           </CardContent>
 
           <CardFooter className="pt-4 border-t border-border">
-            <Link href="/publishing/manual" className="w-full">
-              <Button
-                variant="gradient"
-                size="lg"
-                className="w-full"
-                leadingIcon={<FileEdit className="w-4 h-4" />}
-                trailingIcon={<ArrowRight className="w-4 h-4" />}
-              >
-                Criar Matéria / Pauta
-              </Button>
-            </Link>
+            {hasManualCreation ? (
+              <Link href="/publishing/manual" className="w-full">
+                <Button
+                  variant="gradient"
+                  size="lg"
+                  className="w-full"
+                  leadingIcon={<FileEdit className="w-4 h-4" />}
+                  trailingIcon={<ArrowRight className="w-4 h-4" />}
+                >
+                  Criar Matéria / Pauta
+                </Button>
+              </Link>
+            ) : (
+              <Link href="/settings/billing/upgrade" className="w-full">
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="w-full border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/5"
+                  leadingIcon={<Lock className="w-4 h-4" />}
+                  trailingIcon={<ArrowRight className="w-4 h-4" />}
+                >
+                  Liberar no Plano
+                </Button>
+              </Link>
+            )}
           </CardFooter>
         </Card>
 

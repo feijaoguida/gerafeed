@@ -254,5 +254,38 @@ Remediar todos os itens críticos, altos e alertas identificados na Auditoria Co
 - [301](tasks/301-security-headers-error-masking-and-log-hygiene.md): Security Headers (`next.config.ts`), Mascaramento Seguro de Erros Internos do Prisma nas APIs e Higienização de PII em Logs.
 - [302](tasks/302-phase40-security-audit-e2e-and-hardening.md): Suíte E2E de Testes de Segurança (20 Pontos & Abuse Cases), TypeScript, ESLint, Build de Produção e Evidências.
 
+# Phase 41. Performance e Escalabilidade SaaS Multi-Tenant (Auditoria dos 8 Pilares)
+
+## Ordem de Execução
+```text
+303 → 304 → 305 → 306 → 307 → 308
+```
+
+## Tasks da Phase 41 (DONE)
+- [303](tasks/303-multi-tenant-composite-indexes-and-pool.md): Índices Compostos Multi-Tenant (`prisma/schema.prisma`) e otimização do Pool (`src/lib/prisma.ts`).
+- [304](tasks/304-queries-pagination-select-and-n-plus-1.md): Paginação obrigatória, `select` explícito e eliminação de N+1.
+- [305](tasks/305-integrations-timeouts-parallelism-and-async.md): Timeouts estritos (`AbortSignal.timeout` e SMTP), paralelismo `Promise.all` e desacoplamento assíncrono.
+- [306](tasks/306-ai-streaming-progress-sse.md): Streaming SSE de progresso em tempo real na IA.
+- [307](tasks/307-frontend-debounce-optimistic-ui-and-next-config.md): Hook `useDebounce`, deduplicação de estado, *Optimistic UI* e otimizações em `next.config.ts`.
+- [308](tasks/308-phase41-performance-8-pillars-e2e-and-hardening.md): Suíte E2E dos 8 Pilares de Performance SaaS, TypeScript, ESLint e Build.
+
+# Phase 42. Transcrição de Links do YouTube e Instagram, Envio/Gravação de Áudio MP3 e UX Mobile-First
+
+## Objetivo
+Permitir criar matérias em `/publishing/manual` a partir de **Links do YouTube** (Vídeos, Shorts, Lives), **Links do Instagram** (Reels, Posts) e **Arquivos de Áudio MP3 / Voz** (`.mp3`, `.m4a`, `.ogg` de WhatsApp, `.wav`, `.webm` e gravação direta pelo microfone no navegador), utilizando pipeline híbrido em cascata (Legendas Nativas + Gemini `fileUri` + Embed Instagram + Whisper/Gemini Audio) e interface **100% responsiva Mobile-First**.
+
+## Ordem de Execução
+```text
+309 → 310 → 311 → 312 → 313
+```
+
+## Tasks da Phase 42
+- [309](tasks/309-media-url-parser-and-youtube-instagram-extractors.md): Parser Anti-SSRF de URLs de mídia (`src/lib/media/url-parser.ts`) e extratores em cascata do YouTube (`src/lib/media/youtube-extractor.ts`) e Instagram (`src/lib/media/instagram-extractor.ts`).
+- [310](tasks/310-multi-provider-audio-transcription-service.md): Validador binário de Magic Bytes de áudio ($\le 25\text{MB}$) e `AudioTranscriptionService` multi-provider (`src/lib/ai/transcription.ts`).
+- [311](tasks/311-transcribe-api-endpoint-and-security-guards.md): Endpoint unificado `POST /api/articles/transcribe` com isolamento multi-tenant, rate limiting e logs em `SystemErrorLog`.
+- [312](tasks/312-mobile-first-multimedia-article-creator-ui.md): Interface Mobile-First em `/publishing/manual` e `ManualArticleCreator` com Abas (*Texto*, *YouTube/Instagram*, *Áudio MP3/Voz*), gravador de microfone, botão *Colar*, capa do vídeo e fluxo de 1-clique.
+- [313](tasks/313-phase42-e2e-tests-security-audit-and-hardening.md): Suíte E2E `scripts/phase42/test-transcription-and-mobile-e2e.ts`, Security Scanner, Auditoria de Segurança, TypeScript, ESLint, Build e Evidências.
+
+
 
 

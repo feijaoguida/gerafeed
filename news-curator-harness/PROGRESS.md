@@ -1,13 +1,39 @@
 # PROGRESS.md
 
 ## Current Phase
-Phase 41. Performance e Escalabilidade SaaS Multi-Tenant (Auditoria dos 8 Pilares)
+Phase 42. Transcrição de Links do YouTube e Instagram, Envio/Gravação de Áudio MP3 e UX Mobile-First na Criação de Matérias (Concluída)
 
 ## Current Task
-None
+Nenhuma (`Phase 42` Tasks `309`–`313` concluídas)
 
 ## Status
-DONE — Todas as tasks da Phase 41 (303 a 308) foram concluídas, testadas e auditadas com 100% de sucesso. A aplicação News Curator / GeraFeed cumpre integralmente os 8 Pilares de Performance de Arquitetura SaaS.
+DONE — Phase 42 concluída integralmente. Criação de matérias a partir de YouTube, Instagram, upload de áudio (`.mp3`, `.m4a`, `.ogg`, `.wav`, `.webm`) e gravação pelo microfone com UI 100% responsiva Mobile-First operacional, testada e com build de produção aprovado.
+
+## Phase 42 (DONE)
+
+Transcrição de Links do YouTube (Vídeos, Shorts, Lives) e Instagram (Reels, Posts), Upload de Arquivo de Áudio MP3 e Formatos Mobile (`.mp3`, `.m4a`, `.ogg`, `.wav`, `.webm`) + Gravação de Voz Direta pelo Microfone no Navegador, Fluxo Duplo (*"Extrair Transcrição"* e *"Transcrever e Criar Matéria em 1 Clique"*) e Interface 100% Responsiva Mobile-First em `/publishing/manual`.
+
+Plano: [PLAN-phase42-youtube-instagram-audio-transcription-mobile.md](PLAN-phase42-youtube-instagram-audio-transcription-mobile.md).
+Spec: [Phase 42](SPEC.md#phase-42-transcrição-de-links-do-youtube-e-instagram-enviogravação-de-áudio-mp3-e-ux-mobile-first-na-criação-de-matérias).
+
+| Task | Status | Entrega |
+|---|---|---|
+| [309](tasks/309-media-url-parser-and-youtube-instagram-extractors.md) | DONE | Parser Anti-SSRF de URLs de mídia (`src/lib/media/url-parser.ts`) e extratores em cascata do YouTube (`src/lib/media/youtube-extractor.ts`) e Instagram (`src/lib/media/instagram-extractor.ts`) |
+| [310](tasks/310-multi-provider-audio-transcription-service.md) | DONE | Validador binário de Magic Bytes de áudio ($\le 25\text{MB}$) e `AudioTranscriptionService` multi-provider (`src/lib/ai/transcription.ts`) com OpenAI Whisper, Groq Whisper e Google Gemini Multimodal |
+| [311](tasks/311-transcribe-api-endpoint-and-security-guards.md) | DONE | Endpoint unificado `POST /api/articles/transcribe` (JSON `{ url }` e `multipart/form-data` `file`) com isolamento multi-tenant, rate limiting, conversão segura de capa para Data URI e logs em `SystemErrorLog` |
+| [312](tasks/312-mobile-first-multimedia-article-creator-ui.md) | DONE | Interface Mobile-First em `/publishing/manual`, `ManualArticleCreator` e `/publishing` com Abas (*Texto*, *YouTube/Instagram*, *Áudio MP3/Voz*), gravador de microfone, botão *Colar*, capa do vídeo, fluxo de 1-clique e ajuste em `next.config.ts` (`microphone=(self)` e `media-src`) |
+| [313](tasks/313-phase42-e2e-tests-security-audit-and-hardening.md) | DONE | Suíte E2E `scripts/phase42/test-transcription-and-mobile-e2e.ts`, auditoria de segurança, TypeScript, ESLint, Build de Produção e Evidências |
+
+## Last Evidence
+Phase 42 (incluindo Aba Áudio & Vídeo + Modo Resumo Curto/Médio/Longo + Pipeline Map-Reduce para Transcrições Longas) concluída com sucesso:
+- `npx tsx scripts/phase42/test-transcription-and-mobile-e2e.ts`: PASS (Cenários 1 a 5 aprovados, incluindo modo `SUMMARY` Curto/Médio/Longo, Chunking Semântico + Map-Reduce e ordem Título/Site/Categoria antes das abas).
+- `npx tsx scripts/phase35/test-phase35-e2e.ts`: PASS (5/5 cenários aprovados para os 5 `CompletionLevel`s).
+- Extração ao vivo no YouTube validada (`extractYouTubeContent` extraindo `INNERTUBE_API_KEY` + clientes `ANDROID` `20.10.38` / `IOS` `20.10.4`, `20.676` caracteres de legenda retornados).
+- `npx tsx scripts/phase40/test-task301-headers-and-error-masking.ts`: PASS (regressão de headers em `next.config.ts` 100% conforme após `microphone=(self)` e `media-src`).
+- `npx tsc --noEmit`: PASS (0 erros).
+- `npm run lint`: PASS (0 erros ESLint; apenas 5 warnings pré-existentes fora da Phase 42).
+- `npm run build`: PASS (`next build` com Turbopack concluiu compilação e geração de páginas estáticas/dinâmicas com saída `0`).
+- SecureCoder API extension não estava ativa no ambiente (`~/.securecoder/api.json` / `SECURECODER_API_PORT` vazios), portanto a verificação de segurança foi coberta pelos testes estáticos e runtime na suíte Phase 42, Phase 35 e Phase 40.
 
 ## Phase 41 (DONE)
 

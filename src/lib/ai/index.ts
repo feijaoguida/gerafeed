@@ -1,5 +1,7 @@
 export * from "./types";
 export * from "./manual-prompts";
+export * from "./chunking";
+export * from "./long-content-pipeline";
 export * from "./factory";
 export * from "./service";
 export * from "./providers/openai";

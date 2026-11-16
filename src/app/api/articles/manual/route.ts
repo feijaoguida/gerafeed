@@ -1,14 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionWorkspaceId } from "@/lib/workspace";
-import { BillingService } from "@/lib/billing";
+import { BillingService, PUBLISHING_FEATURES } from "@/lib/billing";
 import { getConfig } from "@/lib/config";
 import { handleApiError } from "@/lib/errors/service";
+import { validateSafeRemoteUrl } from "@/lib/affiliate/ssrf";
 import {
   processArticleWithAi,
   isValidCompletionLevel,
+  isValidSummaryLength,
   CompletionLevel,
+  SummaryLength,
 } from "@/lib/ai";
+
+export const maxDuration = 300;
 import {
   distributeImagesInHtmlContent,
   escapeHtmlText,
@@ -60,6 +65,22 @@ export async function POST(request: Request) {
       );
     }
 
+    const hasManualCreation = await BillingService.hasFeature(
+      workspaceId,
+      PUBLISHING_FEATURES.MANUAL_CREATION
+    );
+    if (!hasManualCreation) {
+      return NextResponse.json(
+        {
+          error:
+            "A criação manual de matérias / pautas não está liberada no seu plano atual. Faça upgrade para desbloquear.",
+          limitReached: true,
+          resource: PUBLISHING_FEATURES.MANUAL_CREATION,
+        },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json().catch(() => ({}));
 
     const rawText = typeof body?.rawText === "string" ? body.rawText.trim() : "";
@@ -73,9 +94,12 @@ export async function POST(request: Request) {
       );
     }
 
-    if (rawText.length > 100_000) {
+    if (rawText.length > 500_000) {
       return NextResponse.json(
-        { error: "O texto enviado excede o limite máximo de 100.000 caracteres." },
+        {
+          error:
+            "O texto enviado excede o limite máximo de 500.000 caracteres.",
+        },
         { status: 400 }
       );
     }
@@ -89,6 +113,12 @@ export async function POST(request: Request) {
       body?.completionLevel
     )
       ? body.completionLevel
+      : "MEDIUM";
+
+    const summaryLength: SummaryLength = isValidSummaryLength(
+      body?.summaryLength
+    )
+      ? body.summaryLength
       : "MEDIUM";
 
     const processWithAi = body?.processWithAi !== false;
@@ -151,11 +181,17 @@ export async function POST(request: Request) {
     }
 
     // Extract optional uploaded cover image
-    const coverImageUrl =
+    const rawCoverImageUrl =
       typeof body?.coverImage?.imageUrl === "string" &&
       body.coverImage.imageUrl.trim()
         ? body.coverImage.imageUrl.trim()
         : null;
+    let coverImageUrl: string | null = rawCoverImageUrl;
+    if (rawCoverImageUrl && !rawCoverImageUrl.startsWith("data:image/")) {
+      await validateSafeRemoteUrl(rawCoverImageUrl);
+    } else if (!rawCoverImageUrl) {
+      coverImageUrl = null;
+    }
     let coverModifiedUrl =
       typeof body?.coverImage?.modifiedImageUrl === "string" &&
       body.coverImage.modifiedImageUrl.trim()
@@ -221,13 +257,14 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Process with AI using the selected CompletionLevel (FORMAT_ONLY, LIGHT, MEDIUM, LARGE)
+    // 2. Process with AI using the selected CompletionLevel (FORMAT_ONLY, LIGHT, MEDIUM, LARGE, SUMMARY)
     let aiWarning: string | null = null;
     if (processWithAi) {
       try {
         await processArticleWithAi(createdArticle.id, workspaceId, {
           force: true,
           completionLevel,
+          summaryLength,
         });
       } catch (aiErr) {
         // If FORMAT_ONLY was chosen and AI provider is not configured, fallback gracefully to deterministic HTML formatting
@@ -367,6 +404,21 @@ export async function POST(request: Request) {
       imageGenerationWarning,
     });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.name === "TimeoutError" ||
+        error.name === "AbortError" ||
+        error.message.toLowerCase().includes("timed out") ||
+        error.message.toLowerCase().includes("due to timeout"))
+    ) {
+      return handleApiError(error, request, {
+        module: "AI",
+        screen: "Criação Manual de Matéria / Pauta",
+        userFacingMessage:
+          "O provedor de IA excedeu o tempo limite nesta etapa. Para entrevistas ou vídeos muito longos com modelos gratuitos lentos, experimente usar o modo Resumo (Curto/Médio) ou um modelo mais rápido em Configurações > IA.",
+      });
+    }
+
     return handleApiError(error, request, {
       module: "AI",
       screen: "Criação Manual de Matéria / Pauta",

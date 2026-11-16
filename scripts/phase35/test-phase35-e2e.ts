@@ -22,14 +22,15 @@ import { ArticlePersistenceService } from "../../src/lib/affiliate/article-persi
 async function run() {
   console.log("=== Phase 35 E2E Verification Suite ===");
 
-  // 1. Validate 4 CompletionLevel contracts & prompts
-  console.log("1. Testing 4 CompletionLevel definitions and prompt builders...");
-  assert.equal(VALID_COMPLETION_LEVELS.length, 4);
+  // 1. Validate 5 CompletionLevel contracts & prompts
+  console.log("1. Testing 5 CompletionLevel definitions and prompt builders...");
+  assert.equal(VALID_COMPLETION_LEVELS.length, 5);
   const expectedLevels: Array<{ key: CompletionLevel; label: string }> = [
     { key: "FORMAT_ONLY", label: "Formatar" },
     { key: "LIGHT", label: "Leve" },
     { key: "MEDIUM", label: "Média" },
     { key: "LARGE", label: "Grande" },
+    { key: "SUMMARY", label: "Resumo" },
   ];
 
   for (const expected of expectedLevels) {

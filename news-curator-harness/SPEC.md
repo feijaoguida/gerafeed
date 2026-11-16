@@ -3673,6 +3673,95 @@ Sequência detalhada em `news-curator-harness/PLAN-phase41-performance-and-scala
 - [x] **Task 307** (`tasks/307-frontend-debounce-optimistic-ui-and-next-config.md`): Hook `useDebounce` aplicado em buscas/filtros (`ProductList`, `CompanyList`, `ErrorLogsViewer`, `RssPublishingQueue`), Deduplicação no `AffiliateBlockManager`, *Optimistic UI* em `OfferList` e Otimizações de Rede/Cache no `next.config.ts`.
 - [x] **Task 308** (`tasks/308-phase41-performance-8-pillars-e2e-and-hardening.md`): Suíte E2E de Auditoria dos 8 Pilares de Performance SaaS (`scripts/phase41/test-performance-8-pillars-e2e.ts`), Validação TypeScript, ESLint, Build de Produção e Registro de Evidências.
 
+---
+
+# Phase 42. Transcrição de Links do YouTube e Instagram, Envio/Gravação de Áudio MP3 e UX Mobile-First na Criação de Matérias
+
+## 1. Estado e autorização
+Planejada e autorizada em 2026-11-15.
+Sequência de Tasks: **309 a 313**.
+
+## 2. Objetivo e escopo
+Permitir que o usuário, tanto pelo computador quanto de forma **100% responsiva pelo celular**, envie na tela de criação de matérias (`/publishing/manual`):
+1. **Link do YouTube** (`watch?v=`, `youtu.be/`, `shorts/`, `live/`);
+2. **Link do Instagram** (`reel/`, `reels/`, `p/`, `tv/`);
+3. **Arquivo de Áudio MP3 e Formatos Mobile** (`.mp3`, `.m4a`, `.ogg` do WhatsApp, `.wav`, `.webm`) ou **Gravação de Voz Direta pelo Microfone no Navegador** (`MediaRecorder API`);
+4. **Texto / Pauta escrita** (mantendo os 4 níveis da Phase 35: `FORMAT_ONLY`, `LIGHT`, `MEDIUM`, `LARGE`).
+
+O sistema deve ler e gerar a transcrição fiel do vídeo/áudio e oferecê-la em **dois modos operacionais**:
+- **Modo 1 ("Extrair Transcrição para Revisar")**: Extrai a transcrição, o título sugerido e a capa (*thumbnail*) do vídeo, preenchendo o campo de texto base (`rawText`) para que o jornalista possa revisar ou complementar antes de clicar em *"Criar Matéria"*.
+- **Modo 2 ("Transcrever e Criar Matéria em 1 Clique")**: Executa a transcrição e, imediatamente em seguida, aciona a geração da matéria no nível escolhido (`Formatar`, `Leve`, `Média` ou `Grande`), redirecionando para a Revisão Editorial (`/articles/[id]`).
+
+---
+
+## 3. Arquitetura Técnica e Pipeline Híbrido em Cascata
+
+### 3.1. Parser e Proteção Anti-SSRF (`src/lib/media/url-parser.ts`)
+- Aceitar exclusivamente URLs HTTP/HTTPS pertencentes à allow-list oficial:
+  - **YouTube**: `youtube.com`, `www.youtube.com`, `m.youtube.com`, `youtu.be`.
+  - **Instagram**: `instagram.com`, `www.instagram.com`.
+- Validar todas as URLs e streams de CDN com `validateSafeRemoteUrl` (`src/lib/affiliate/ssrf.ts`), bloqueando credenciais na URL, `localhost`, loopback (`127.0.0.1`, `::1`), link-local (`169.254.169.254`) e redes privadas RFC 1918.
+- Proibição estrita de uso de `child_process.exec` ou `spawn` (toda extração deve ser compatível com Serverless/Vercel via `fetch` nativo com `AbortSignal.timeout`).
+
+### 3.2. Pipeline de Extração do YouTube (`src/lib/media/youtube-extractor.ts`)
+1. **Camada 1 — Metadados Oficiais (`oEmbed`) + Legendas Nativas (`Innertube` / `timedtext`)**:
+   - Busca metadados em `https://www.youtube.com/oembed?url=...&format=json` (`title`, `author_name`, `thumbnail_url` em alta definição).
+   - Extrai as *Closed Captions* (legendas manuais ou automáticas, priorizando `pt`, `pt-BR`, `en` ou idioma original) via API Player `innertube` e/ou `captionTracks` da página do vídeo.
+2. **Camada 2 — Google Gemini Multimodal Direto (`fileData.fileUri`)**:
+   - Caso o vídeo não possua legendas nativas disponíveis e o Workspace (ou ambiente) possua chave do Google Gemini configurada, envia `{ fileData: { mimeType: "video/*", fileUri: canonicalYouTubeUrl } }` diretamente para a API do Gemini, que assiste/ouve o vídeo na infraestrutura do Google sem sofrer bloqueio de IP em serverless.
+3. **Camada 3 — Contingência (`SUPADATA_API_KEY` opcional + Descrição Completa)**:
+   - Se `process.env.SUPADATA_API_KEY` estiver configurada, consulta `https://api.supadata.ai/v1/transcript?url=...`. Caso contrário, utiliza a descrição completa (`shortDescription` / `og:description`) e metadados.
+
+### 3.3. Pipeline de Extração do Instagram (`src/lib/media/instagram-extractor.ts`)
+1. **Camada 1 — Rota Pública de Embed (`/p/{shortcode}/embed/captioned/`) e OpenGraph**:
+   - Busca `https://www.instagram.com/p/${shortcode}/embed/captioned/` com `AbortSignal.timeout(15000)`.
+   - Extrai a **legenda escrita (`caption`)**, a **thumbnail (`display_url` / `og:image`)** e, quando presente em Reels/vídeos, a **URL direta do vídeo `.mp4` (`video_url`)** no CDN oficial.
+   - Faz o download seguro do stream `.mp4` em memória ($\le 25\text{MB}$, validado via Anti-SSRF) e envia para o `AudioTranscriptionService`, combinando na saída tanto a `[Transcrição do Áudio/Vídeo]` quanto a `[Legenda do Post no Instagram]`.
+2. **Camada 2 — Contingência (`SUPADATA_API_KEY` opcional)**:
+   - Se configurada no ambiente e o embed não retornar o stream de áudio, consulta `https://api.supadata.ai/v1/transcript?url=...`.
+
+### 3.4. Motor Multi-Provider de Transcrição de Áudio (`src/lib/ai/transcription.ts`)
+- **Validação Binária de Magic Bytes (`validateAudioBuffer`)**:
+  - Tamanho máximo estrito de **25 MB** (`MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024`).
+  - Allow-list de extensões: `.mp3`, `.m4a`, `.mp4`, `.ogg`, `.oga`, `.opus`, `.wav`, `.webm`.
+  - Inspeção obrigatória dos primeiros bytes do `Buffer`:
+    - **MP3**: `ID3` (`0x49 0x44 0x33`) ou frame sync (`0xFF` + `(byte[1] & 0xE0) === 0xE0`);
+    - **M4A/MP4**: `ftyp` nos bytes `4..8`;
+    - **OGG/Opus**: `OggS` nos bytes `0..4`;
+    - **WAV**: `RIFF` (`0..4`) + `WAVE` (`8..12`);
+    - **WebM**: `0x1A 0x45 0xDF 0xA3` (`0..4`).
+- **Roteamento Automático pelas Credenciais do Workspace**:
+  - Reutiliza a configuração `aiProvider` já salva no Workspace (descriptografada no servidor via `decrypt()`):
+    1. **OpenAI (`whisper-1`) ou Groq / OpenAI-Compatible (`whisper-large-v3-turbo`)**: via SDK `openai` (`client.audio.transcriptions.create`).
+    2. **Google Gemini Multimodal (`inlineData` base64 `audio/*`)**: via endpoint REST `generateContent` do Gemini, permitindo transcrever MP3/OGG/WAV mesmo para clientes que usam apenas chave gratuita/paga do Google Gemini.
+
+---
+
+## 4. Requisitos de UX Mobile-First (`/publishing/manual`)
+1. **Correção do Topo Mobile**: Ajustar o padding superior em telas `< lg` (`pt-16 lg:pt-8` e `px-4 sm:px-6 md:px-8`) para que o botão fixo do menu hambúrguer (`fixed top-4 left-4` em `Sidebar`) nunca sobreponha o título da página.
+2. **Abas de Entrada Táteis ($\ge 48\text{px}$)**:
+   - `📝 Texto / Pauta`
+   - `🎬 YouTube / Instagram`
+   - `🎵 Áudio MP3 / Voz`
+3. **Ergonomia Mobile**:
+   - Botão **"Colar Link"** (`navigator.clipboard.readText`) ao lado do campo de URL.
+   - Botão **"Usar capa do vídeo na matéria"** quando o link do YouTube/Instagram retornar `thumbnailUrl`.
+   - Player `<audio controls>` compacto e gravador de microfone integrado (`MediaRecorder`) na aba de Áudio.
+   - Grid compacto `2x2` no mobile (`grid-cols-2 lg:grid-cols-4`) para os 4 níveis de complemento.
+   - Barra de ação inferior aderente (`sticky bottom-3 z-20`) no celular.
+
+---
+
+## 5. Plano de Tasks e Definition of Done Phase 42
+Sequência detalhada em `news-curator-harness/PLAN-phase42-youtube-instagram-audio-transcription-mobile.md` e `news-curator-harness/tasks/309-*.md` a `313-*.md`:
+
+- [x] **Task 309** (`tasks/309-media-url-parser-and-youtube-instagram-extractors.md`): Parser Anti-SSRF de URLs de mídia (`src/lib/media/url-parser.ts`) e extratores em cascata do YouTube (`src/lib/media/youtube-extractor.ts`) e Instagram (`src/lib/media/instagram-extractor.ts`).
+- [x] **Task 310** (`tasks/310-multi-provider-audio-transcription-service.md`): Validador de Magic Bytes de áudio ($\le 25\text{MB}$) e serviço multi-provider `AudioTranscriptionService` (`src/lib/ai/transcription.ts`) com suporte a OpenAI Whisper, Groq Whisper e Google Gemini Multimodal.
+- [x] **Task 311** (`tasks/311-transcribe-api-endpoint-and-security-guards.md`): Endpoint `POST /api/articles/transcribe` (JSON `{ url }` e `multipart/form-data` `file`) com isolamento multi-tenant, rate limiting e logging em `SystemErrorLog`.
+- [x] **Task 312** (`tasks/312-mobile-first-multimedia-article-creator-ui.md`): Interface Mobile-First em `/publishing/manual` e `ManualArticleCreator` com Abas (*Texto*, *YouTube/Instagram*, *Áudio MP3/Voz*), gravador de microfone, botão *Colar*, aproveitamento de capa do vídeo e fluxo de 1-clique.
+- [x] **Task 313** (`tasks/313-phase42-e2e-tests-security-audit-and-hardening.md`): Suíte E2E `scripts/phase42/test-transcription-and-mobile-e2e.ts`, Auditoria de Segurança, `npx tsc --noEmit`, `npm run lint`, `npm run build` e evidências em `PROGRESS.md` e `MEMORY.md`.
+
+
 
 
 

@@ -19,27 +19,41 @@ export class OpenAIProvider implements AIProvider {
     this.client = new OpenAI({
       apiKey: config.apiKey,
       baseURL: config.baseUrl || undefined,
-      timeout: 45000,
+      timeout: 120000,
     });
   }
 
-  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
-    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
-
-    const response = await this.client.chat.completions.create({
-      model: this.model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.7,
-    });
+  async completePrompt(
+    systemPrompt: string,
+    userPrompt: string,
+    options?: { temperature?: number; timeoutMs?: number }
+  ): Promise<string> {
+    const response = await this.client.chat.completions.create(
+      {
+        model: this.model,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        response_format: { type: "json_object" },
+        temperature: options?.temperature ?? 0.7,
+      },
+      { timeout: options?.timeoutMs ?? 120000 }
+    );
 
     const rawContent = response.choices[0]?.message?.content;
     if (!rawContent) {
       throw new Error("A API da OpenAI não retornou nenhum conteúdo.");
     }
+    return rawContent;
+  }
+
+  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
+    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
+    const rawContent = await this.completePrompt(systemPrompt, userPrompt, {
+      temperature: 0.7,
+      timeoutMs: 120000,
+    });
 
     const parsed = parseAIJsonResponse<Record<string, unknown>>(rawContent);
     return {

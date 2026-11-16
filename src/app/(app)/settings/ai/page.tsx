@@ -11,6 +11,7 @@ import {
   FileText,
   Lock,
   Image as ImageIcon,
+  Mic,
 } from "lucide-react";
 import { DEFAULT_PROMPT_SETTINGS } from "@/lib/ai/types";
 import {
@@ -23,6 +24,10 @@ import {
   ImageStrategy,
   ImageStyle,
 } from "@/lib/images/types";
+import {
+  DEFAULT_TRANSCRIPTION_MODELS,
+  TranscriptionProviderType,
+} from "@/lib/ai/transcription-types";
 
 import { PageHeader } from "@/components/design-system/page-header";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
@@ -35,7 +40,7 @@ import { Alert } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type AIProviderType = "openai" | "gemini" | "anthropic" | "openai-compatible";
-type TabType = "connection" | "images" | "prompt";
+type TabType = "connection" | "images" | "audio" | "prompt";
 
 const PORTAL_AREAS = [
   "Tecnologia",
@@ -106,7 +111,26 @@ export default function SettingsAiPage() {
     message?: string;
   } | null>(null);
 
-  // Tab 3: Prompt Editorial
+  // Tab 3: Áudio & Vídeo (Transcrição)
+  const [audioProvider, setAudioProvider] = useState<TranscriptionProviderType>("groq");
+  const [useSameKeyForAudio, setUseSameKeyForAudio] = useState(true);
+  const [supportsAudioInheritance, setSupportsAudioInheritance] = useState(true);
+  const [inheritedAudioProviderLabel, setInheritedAudioProviderLabel] = useState<string | null>(null);
+  const [audioApiKey, setAudioApiKey] = useState("");
+  const [audioModel, setAudioModel] = useState("");
+  const [supadataApiKey, setSupadataApiKey] = useState("");
+  const [hasAudioApiKey, setHasAudioApiKey] = useState(false);
+  const [hasSupadataApiKey, setHasSupadataApiKey] = useState(false);
+  const [hasSupadataEnv, setHasSupadataEnv] = useState(false);
+  const [isAudioConfigured, setIsAudioConfigured] = useState(false);
+  const [isAudioInherited, setIsAudioInherited] = useState(false);
+  const [isAudioFromEnv, setIsAudioFromEnv] = useState(false);
+  const [isSavingAudio, setIsSavingAudio] = useState(false);
+  const [isTestingAudio, setIsTestingAudio] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const [audioSuccess, setAudioSuccess] = useState<string | null>(null);
+
+  // Tab 4: Prompt Editorial
   const [portalArea, setPortalArea] = useState(DEFAULT_PROMPT_SETTINGS.portalArea);
   const [customPortalArea, setCustomPortalArea] = useState(DEFAULT_PROMPT_SETTINGS.customPortalArea);
   const [writingStyles, setWritingStyles] = useState<string[]>(DEFAULT_PROMPT_SETTINGS.writingStyles);
@@ -249,6 +273,54 @@ export default function SettingsAiPage() {
     };
   }, []);
 
+  // Load Audio & Video transcription settings (+ honor ?tab= query param)
+  useEffect(() => {
+    let active = true;
+    async function loadAudioConfig() {
+      try {
+        const res = await fetch("/api/ai/transcription/config");
+        if (active && typeof window !== "undefined") {
+          const tabParam = new URLSearchParams(window.location.search).get("tab");
+          if (
+            tabParam === "connection" ||
+            tabParam === "images" ||
+            tabParam === "audio" ||
+            tabParam === "prompt"
+          ) {
+            setActiveTab(tabParam);
+          }
+        }
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!active) return;
+
+        setAudioProvider(data.provider || "groq");
+        setUseSameKeyForAudio(Boolean(data.useSameKeyAsTextAi));
+        setAudioModel(data.customModel || "");
+        setHasAudioApiKey(Boolean(data.hasCustomApiKey));
+        setHasSupadataApiKey(Boolean(data.hasSupadataApiKey));
+        setHasSupadataEnv(Boolean(data.hasSupadataEnv));
+        setIsAudioConfigured(Boolean(data.isConfigured));
+        setIsAudioInherited(Boolean(data.isInherited));
+        setIsAudioFromEnv(Boolean(data.isFromEnv));
+        setSupportsAudioInheritance(
+          Boolean(data.textAiContext?.supportsAudioInheritance)
+        );
+        setInheritedAudioProviderLabel(
+          data.textAiContext?.inheritedProvider || null
+        );
+      } catch (err) {
+        if (!active) return;
+        console.error("Error loading audio transcription settings:", err);
+      }
+    }
+
+    loadAudioConfig();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleSaveConnection = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSavingConnection(true);
@@ -369,6 +441,89 @@ export default function SettingsAiPage() {
     }
   };
 
+  const handleSaveAudio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingAudio(true);
+    setAudioError(null);
+    setAudioSuccess(null);
+
+    try {
+      const payload: Record<string, unknown> = {
+        useSameKeyAsTextAi: useSameKeyForAudio,
+        provider: audioProvider,
+        customModel: audioModel.trim(),
+      };
+
+      if (audioApiKey.trim()) {
+        payload.customApiKey = audioApiKey.trim();
+      }
+      if (supadataApiKey.trim()) {
+        payload.supadataApiKey = supadataApiKey.trim();
+      }
+
+      const res = await fetch("/api/ai/transcription/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Erro ao salvar configurações de Áudio & Vídeo.");
+      }
+
+      setAudioSuccess(
+        data.message || "Configurações de Áudio & Vídeo salvas com sucesso!"
+      );
+      if (audioApiKey.trim()) {
+        setHasAudioApiKey(true);
+        setAudioApiKey("");
+      }
+      if (supadataApiKey.trim()) {
+        setHasSupadataApiKey(true);
+        setSupadataApiKey("");
+      }
+      setIsAudioConfigured(true);
+      setIsAudioInherited(useSameKeyForAudio && supportsAudioInheritance);
+    } catch (err) {
+      setAudioError(
+        err instanceof Error
+          ? err.message
+          : "Erro ao salvar configurações de Áudio & Vídeo."
+      );
+    } finally {
+      setIsSavingAudio(false);
+    }
+  };
+
+  const handleTestAudio = async () => {
+    setIsTestingAudio(true);
+    setAudioError(null);
+    setAudioSuccess(null);
+
+    try {
+      const res = await fetch("/api/ai/transcription/test", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          data.error || "Falha ao validar conexão de transcrição."
+        );
+      }
+      setAudioSuccess(data.message || "Conexão de transcrição validada!");
+    } catch (err) {
+      setAudioError(
+        err instanceof Error
+          ? err.message
+          : "Falha ao validar conexão de transcrição."
+      );
+    } finally {
+      setIsTestingAudio(false);
+    }
+  };
+
+  const getAudioModelPlaceholder = () => {
+    return DEFAULT_TRANSCRIPTION_MODELS[audioProvider] || "whisper-large-v3-turbo";
+  };
+
   const handleSavePrompt = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSavingPrompt(true);
@@ -463,7 +618,7 @@ export default function SettingsAiPage() {
   }
 
   return (
-    <div className="p-6 sm:p-8 max-w-4xl mx-auto space-y-6">
+    <div className="px-4 pt-16 pb-12 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
       {/* Header com PageHeader */}
       <PageHeader
         title="Configurações de Inteligência Artificial"
@@ -472,7 +627,7 @@ export default function SettingsAiPage() {
       />
 
       {/* Tabs Navigation */}
-      <div className="flex items-center gap-2 border-b border-border pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
         <Button
           type="button"
           variant={activeTab === "connection" ? "secondary" : "ghost"}
@@ -492,6 +647,16 @@ export default function SettingsAiPage() {
           className={activeTab === "images" ? "font-bold text-primary shadow-xs" : "text-muted-foreground"}
         >
           IA de Imagens (Hugging Face / DALL-E)
+        </Button>
+        <Button
+          type="button"
+          variant={activeTab === "audio" ? "secondary" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("audio")}
+          leadingIcon={<Mic className="w-4 h-4" />}
+          className={activeTab === "audio" ? "font-bold text-primary shadow-xs" : "text-muted-foreground"}
+        >
+          Áudio & Vídeo (Transcrição)
         </Button>
         <Button
           type="button"
@@ -883,7 +1048,252 @@ export default function SettingsAiPage() {
         </div>
       )}
 
-      {/* TAB 3: PROMPT EDITORIAL */}
+      {/* TAB 3: ÁUDIO & VÍDEO (TRANSCRIÇÃO) */}
+      {activeTab === "audio" && (
+        <div className="space-y-6">
+          {/* Audio Connection Status Card */}
+          <Card className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs bg-surface-muted/30">
+            <div className="flex items-center gap-3">
+              <ShieldCheck
+                className={`w-5 h-5 ${
+                  isAudioConfigured ? "text-[#00C2A8]" : "text-amber-500"
+                }`}
+              />
+              <div>
+                <p className="font-heading text-xs font-semibold text-foreground">
+                  Motor de Áudio & Vídeo:{" "}
+                  <span className="uppercase text-primary font-bold">
+                    {useSameKeyForAudio && inheritedAudioProviderLabel
+                      ? `Herdado (${inheritedAudioProviderLabel})`
+                      : audioProvider}
+                  </span>{" "}
+                  ({isAudioConfigured ? "Configurado" : "Pendente"})
+                </p>
+                <p className="font-sans text-[11px] text-muted-foreground">
+                  {isAudioInherited
+                    ? "Reaproveitando a chave da IA de Texto principal para transcrever áudios MP3 e vídeos."
+                    : hasAudioApiKey
+                    ? "Chave dedicada criptografada com AES-256-GCM ativa no banco de dados."
+                    : isAudioFromEnv
+                    ? "Utilizando chave de ambiente (.env) como fallback."
+                    : "Configure uma chave (Groq Whisper, Google Gemini, OpenAI ou OpenRouter) ou herde a chave principal."}
+                </p>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleTestAudio}
+              isLoading={isTestingAudio}
+              leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
+            >
+              Testar Áudio & Vídeo
+            </Button>
+          </Card>
+
+          {audioError && (
+            <Alert variant="destructive" onClose={() => setAudioError(null)}>
+              {audioError}
+            </Alert>
+          )}
+
+          {audioSuccess && (
+            <Alert variant="success" onClose={() => setAudioSuccess(null)}>
+              {audioSuccess}
+            </Alert>
+          )}
+
+          <form onSubmit={handleSaveAudio}>
+            <Card className="p-6 space-y-5 shadow-xs">
+              <CardHeader className="p-0 border-b border-border pb-3">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Mic className="w-4 h-4 text-primary" />
+                  Configuração de Transcrição de Áudio MP3 e Vídeos
+                </CardTitle>
+                <p className="font-sans text-[11px] text-muted-foreground mt-0.5">
+                  Defina qual IA transcreve arquivos de áudio (MP3/OGG/M4A/WAV/WebM), gravações de microfone e falas de vídeos do Instagram/YouTube.
+                </p>
+              </CardHeader>
+
+              <CardContent className="p-0 space-y-4">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="inheritAudioKeyCheckbox"
+                    checked={useSameKeyForAudio}
+                    disabled={!supportsAudioInheritance}
+                    onChange={(e) => setUseSameKeyForAudio(e.target.checked)}
+                    className="accent-primary rounded-sm"
+                  />
+                  <label
+                    htmlFor="inheritAudioKeyCheckbox"
+                    className="text-xs font-medium cursor-pointer"
+                  >
+                    Reaproveitar a mesma chave da IA de Texto (
+                    {inheritedAudioProviderLabel
+                      ? inheritedAudioProviderLabel.toUpperCase()
+                      : provider.toUpperCase()}
+                    )
+                  </label>
+                  {!supportsAudioInheritance && (
+                    <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                      (O provedor atual de Texto não oferece transcrição direta de áudio; selecione Groq, Gemini, OpenAI ou OpenRouter abaixo)
+                    </span>
+                  )}
+                </div>
+
+                {useSameKeyForAudio && supportsAudioInheritance ? (
+                  <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
+                    <p className="text-xs font-semibold text-foreground">
+                      Herança Ativa ({inheritedAudioProviderLabel?.toUpperCase()})
+                    </p>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      A transcrição utilizará automaticamente a chave salva na aba{" "}
+                      <strong>Conexão & Provedor (Texto)</strong>.
+                      {inheritedAudioProviderLabel === "openrouter" && (
+                        <>
+                          {" "}Como sua IA principal usa <strong>OpenRouter</strong>, usaremos o modelo multimodal{" "}
+                          <code>{audioModel || DEFAULT_TRANSCRIPTION_MODELS.openrouter}</code> para transcrever áudios MP3.
+                        </>
+                      )}
+                    </p>
+
+                    {inheritedAudioProviderLabel === "openrouter" && (
+                      <FormField label="Modelo Multimodal para Áudio no OpenRouter (Opcional)">
+                        <Input
+                          type="text"
+                          value={audioModel}
+                          onChange={(e) => setAudioModel(e.target.value)}
+                          placeholder={DEFAULT_TRANSCRIPTION_MODELS.openrouter}
+                        />
+                      </FormField>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <FormField label="Provedor de Transcrição de Áudio & Vídeo" required>
+                      <Select
+                        value={audioProvider}
+                        onChange={(e) =>
+                          setAudioProvider(e.target.value as TranscriptionProviderType)
+                        }
+                      >
+                        <option value="groq">
+                          Groq Whisper (whisper-large-v3-turbo — Gratuito e Ultra-rápido)
+                        </option>
+                        <option value="gemini">
+                          Google Gemini Multimodal (Áudio MP3 + Vídeos do YouTube sem legenda!)
+                        </option>
+                        <option value="openai">
+                          OpenAI Whisper (whisper-1 / gpt-4o-mini-transcribe)
+                        </option>
+                        <option value="openrouter">
+                          OpenRouter Multimodal (google/gemini-2.5-flash via input_audio)
+                        </option>
+                      </Select>
+                    </FormField>
+
+                    <FormField label="Modelo de Transcrição (Opcional)">
+                      <Input
+                        type="text"
+                        value={audioModel}
+                        onChange={(e) => setAudioModel(e.target.value)}
+                        placeholder={`Ex: ${getAudioModelPlaceholder()}`}
+                      />
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Deixe em branco para usar o modelo padrão recomendado ({getAudioModelPlaceholder()}).
+                      </p>
+                    </FormField>
+
+                    <FormField
+                      label={`API Key de Transcrição ${
+                        hasAudioApiKey ? "(Chave criptografada em uso)" : ""
+                      }`}
+                      required={!hasAudioApiKey}
+                    >
+                      <Input
+                        type="password"
+                        value={audioApiKey}
+                        onChange={(e) => setAudioApiKey(e.target.value)}
+                        placeholder={
+                          hasAudioApiKey
+                            ? "•••••••••••••••• (Deixe em branco para manter a chave atual)"
+                            : audioProvider === "groq"
+                            ? "gsk_..."
+                            : audioProvider === "gemini"
+                            ? "AIza..."
+                            : "sk-..."
+                        }
+                      />
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Dica: você pode gerar uma chave gratuita em <strong>console.groq.com</strong> (Groq Whisper) ou <strong>aistudio.google.com</strong> (Gemini). Criptografada com AES-256-GCM.
+                      </p>
+                    </FormField>
+                  </>
+                )}
+
+                <div className="pt-2 border-t border-border">
+                  <FormField
+                    label={`Supadata API Key — Opcional ${
+                      hasSupadataApiKey
+                        ? "(Chave salva)"
+                        : hasSupadataEnv
+                        ? "(Ativa via .env)"
+                        : ""
+                    }`}
+                  >
+                    <Input
+                      type="password"
+                      value={supadataApiKey}
+                      onChange={(e) => setSupadataApiKey(e.target.value)}
+                      placeholder={
+                        hasSupadataApiKey
+                          ? "•••••••••••••••• (Deixe em branco para manter a atual)"
+                          : "sd_... (Opcional — fallback extra para Instagram Reels e YouTube)"
+                      }
+                    />
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      O YouTube já extrai legendas nativas gratuitamente sem chave. Preencha a Supadata apenas se desejar desbloquear Reels/vídeos restritos automaticamente.
+                    </p>
+                  </FormField>
+                </div>
+              </CardContent>
+
+              <CardFooter className="p-0 pt-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
+                <Link
+                  href="/publishing/manual"
+                  className="text-xs text-primary hover:underline font-medium"
+                >
+                  Ir para Criar Matéria (YouTube / Instagram / MP3) →
+                </Link>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleTestAudio}
+                    isLoading={isTestingAudio}
+                    leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                  >
+                    Testar Áudio & Vídeo
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="gradient"
+                    isLoading={isSavingAudio}
+                    leadingIcon={<Save className="w-4 h-4" />}
+                  >
+                    Salvar Áudio & Vídeo
+                  </Button>
+                </div>
+              </CardFooter>
+            </Card>
+          </form>
+        </div>
+      )}
+
+      {/* TAB 4: PROMPT EDITORIAL */}
       {activeTab === "prompt" && (
         <div className="space-y-6">
           {promptError && (

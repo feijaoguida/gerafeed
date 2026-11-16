@@ -20,33 +20,41 @@ export class GeminiProvider implements AIProvider {
     this.baseUrl = config.baseUrl || "https://generativelanguage.googleapis.com/v1beta";
   }
 
-  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
-    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
-
-    const endpoint = `${this.baseUrl.replace(/\/+$/, "")}/models/${this.model}:generateContent?key=${this.apiKey}`;
+  async completePrompt(
+    systemPrompt: string,
+    userPrompt: string,
+    options?: { temperature?: number; timeoutMs?: number }
+  ): Promise<string> {
+    const endpoint = `${this.baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(this.model)}:generateContent`;
 
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": this.apiKey,
+      },
       body: JSON.stringify({
         contents: [
           {
             role: "user",
-            parts: [
-              { text: `${systemPrompt}\n\n${userPrompt}` }
-            ]
-          }
+            parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }],
+          },
         ],
         generationConfig: {
           responseMimeType: "application/json",
-        }
+          ...(typeof options?.temperature === "number"
+            ? { temperature: options.temperature }
+            : {}),
+        },
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 120000),
     });
 
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      throw new Error(`Erro na API do Google Gemini (${res.status}): ${errText.substring(0, 200)}`);
+      throw new Error(
+        `Erro na API do Google Gemini (${res.status}): ${errText.substring(0, 200)}`
+      );
     }
 
     const data = await res.json();
@@ -54,6 +62,14 @@ export class GeminiProvider implements AIProvider {
     if (!rawContent) {
       throw new Error("A API do Gemini não retornou nenhum texto.");
     }
+    return rawContent;
+  }
+
+  async generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle> {
+    const { systemPrompt, userPrompt } = buildArticlePrompts(input);
+    const rawContent = await this.completePrompt(systemPrompt, userPrompt, {
+      timeoutMs: 120000,
+    });
 
     const parsed = parseAIJsonResponse<Record<string, unknown>>(rawContent);
     return {

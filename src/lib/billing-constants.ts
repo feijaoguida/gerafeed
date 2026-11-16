@@ -67,6 +67,7 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "ai_unlimited_styles", enabled: true },
       { featureKey: "ai_unlimited_niches", enabled: true },
       { featureKey: "ai_advanced_providers", enabled: true },
+      { featureKey: "manual_article_creation", enabled: true },
     ],
   },
   {
@@ -91,6 +92,9 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "affiliate_module", enabled: true },
       { featureKey: "ai_unlimited_niches", enabled: true },
       { featureKey: "ai_advanced_providers", enabled: true },
+      { featureKey: "manual_article_creation", enabled: true },
+      { featureKey: "media_link_transcription", enabled: true },
+      { featureKey: "audio_mp3_transcription", enabled: true },
     ],
   },
   {
@@ -115,6 +119,9 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "affiliate_module", enabled: true },
       { featureKey: "ai_unlimited_niches", enabled: true },
       { featureKey: "ai_advanced_providers", enabled: true },
+      { featureKey: "manual_article_creation", enabled: true },
+      { featureKey: "media_link_transcription", enabled: true },
+      { featureKey: "audio_mp3_transcription", enabled: true },
     ],
   },
   {
@@ -139,6 +146,9 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "affiliate_module", enabled: true },
       { featureKey: "ai_unlimited_niches", enabled: true },
       { featureKey: "ai_advanced_providers", enabled: true },
+      { featureKey: "manual_article_creation", enabled: true },
+      { featureKey: "media_link_transcription", enabled: true },
+      { featureKey: "audio_mp3_transcription", enabled: true },
     ],
   },
 ];
@@ -154,6 +164,12 @@ export const AI_FEATURES = {
   UNLIMITED_NICHES: "ai_unlimited_niches",
   UNLIMITED_STYLES: "ai_unlimited_styles",
   ADVANCED_PROVIDERS: "ai_advanced_providers",
+} as const;
+
+export const PUBLISHING_FEATURES = {
+  MANUAL_CREATION: "manual_article_creation",
+  MEDIA_LINK_TRANSCRIPTION: "media_link_transcription",
+  AUDIO_TRANSCRIPTION: "audio_mp3_transcription",
 } as const;
 
 /** Areas allowed when ai_unlimited_niches is false */

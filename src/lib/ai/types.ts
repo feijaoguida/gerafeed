@@ -1,9 +1,10 @@
 import {
   CompletionLevel,
+  SummaryLength,
   buildManualArticlePrompts,
 } from "./manual-prompts";
 
-export type { CompletionLevel };
+export type { CompletionLevel, SummaryLength };
 
 export interface GenerateArticleInput {
   originalTitle: string;
@@ -11,8 +12,10 @@ export interface GenerateArticleInput {
   originalContent?: string | null;
   categories: Array<{ id: string; name: string; slug: string }>;
   promptSettings?: PromptSettings;
-  /** Optional completion level for manual/pauta articles (FORMAT_ONLY, LIGHT, MEDIUM, LARGE). */
+  /** Optional completion level for manual/pauta articles (FORMAT_ONLY, LIGHT, MEDIUM, LARGE, SUMMARY). */
   completionLevel?: CompletionLevel;
+  /** Optional summary length when completionLevel === "SUMMARY" (SHORT, MEDIUM, LONG). */
+  summaryLength?: SummaryLength;
   /** Trusted server-side template; never accept this field directly from client input. */
   systemPrompt?: string;
 }
@@ -34,6 +37,7 @@ export function buildArticlePrompts(input: GenerateArticleInput): { systemPrompt
       input.originalTitle;
     return buildManualArticlePrompts({
       level: input.completionLevel,
+      summaryLength: input.summaryLength,
       titleHint: input.originalTitle,
       rawText,
       categories: input.categories,
@@ -89,6 +93,11 @@ export interface AIProvider {
   name: string;
   model: string;
   generateArticle(input: GenerateArticleInput): Promise<GeneratedArticle>;
+  completePrompt?(
+    systemPrompt: string,
+    userPrompt: string,
+    options?: { temperature?: number; timeoutMs?: number }
+  ): Promise<string>;
   testConnection(): Promise<AIConnectionResult>;
 }
 
