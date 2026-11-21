@@ -137,7 +137,7 @@ export function SidebarItem({
     return (
       <div
         className={cn(
-          "flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm text-muted-foreground/50 cursor-not-allowed opacity-60",
+          "flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm text-muted-foreground/50 cursor-not-allowed opacity-60",
           className
         )}
       >
@@ -154,7 +154,7 @@ export function SidebarItem({
     <Link
       href={href}
       className={cn(
-        "flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 group outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
           ? "bg-gradient-to-r from-primary/15 via-primary-purple/10 to-transparent text-primary dark:text-primary font-semibold shadow-xs border-l-2 border-primary"
           : "text-muted-foreground hover:bg-surface-muted hover:text-foreground",

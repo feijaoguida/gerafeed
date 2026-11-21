@@ -18,6 +18,7 @@ import {
   Star,
   Sliders,
   Building2,
+  Monitor,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandDecoration } from "@/components/design-system/brand-decoration";
@@ -53,7 +54,10 @@ export function LandingView({ plans }: LandingViewProps) {
           <Logo href="/" size="md" priority />
 
           {/* Nav Links */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-muted-foreground">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground">
+            <Link href="/demonstracao" className="hover:text-foreground transition-colors duration-200 font-semibold text-primary">
+              Demonstração
+            </Link>
             <a href="#funcionalidades" className="hover:text-foreground transition-colors duration-200">
               Funcionalidades
             </a>
@@ -72,11 +76,11 @@ export function LandingView({ plans }: LandingViewProps) {
           </nav>
 
           {/* CTA Buttons */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <ThemeToggle />
             <Link
               href="/login"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground px-3 py-2 rounded-lg hover:bg-surface-muted transition-colors"
+              className="text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground px-2.5 sm:px-3 py-2 rounded-lg hover:bg-surface-muted transition-colors whitespace-nowrap"
             >
               Entrar
             </Link>
@@ -88,11 +92,11 @@ export function LandingView({ plans }: LandingViewProps) {
                   page_path: "/",
                 })
               }
-              className="relative group overflow-hidden px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[#2563EB] to-[#7C3AED] hover:opacity-95 transition-all duration-300 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 hover:-translate-y-0.5"
+              className="relative group overflow-hidden px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#2563EB] to-[#7C3AED] hover:opacity-95 transition-all duration-300 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 hover:-translate-y-0.5 whitespace-nowrap"
             >
               <span className="relative z-10 flex items-center gap-1.5">
                 Comece Grátis
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-0.5 transition-transform" />
               </span>
             </Link>
           </div>
@@ -162,21 +166,37 @@ export function LandingView({ plans }: LandingViewProps) {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3 }}
-            className="flex flex-col items-center justify-center gap-4 max-w-md mx-auto"
+            className="flex flex-col items-center justify-center gap-4 max-w-xl mx-auto"
           >
-            <Link
-              href="/register"
-              onClick={() =>
-                trackEvent("cta_click", {
-                  cta_location: "hero",
-                  page_path: "/",
-                })
-              }
-              className="w-full py-4 px-8 rounded-2xl font-bold text-base text-white bg-gradient-to-r from-[#2563EB] to-[#7C3AED] hover:opacity-95 transition-all duration-300 shadow-xl shadow-primary/25 hover:shadow-primary/40 hover:scale-[1.02] flex items-center justify-center gap-2"
-            >
-              <span>Criar Conta Grátis Agora</span>
-              <ArrowRight className="w-5 h-5" />
-            </Link>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full">
+              <Link
+                href="/register"
+                onClick={() =>
+                  trackEvent("cta_click", {
+                    cta_location: "hero",
+                    page_path: "/",
+                  })
+                }
+                className="w-full sm:w-auto py-4 px-8 rounded-2xl font-bold text-base text-white bg-gradient-to-r from-[#2563EB] to-[#7C3AED] hover:opacity-95 transition-all duration-300 shadow-xl shadow-primary/25 hover:shadow-primary/40 hover:scale-[1.02] flex items-center justify-center gap-2"
+              >
+                <span>Criar Conta Grátis Agora</span>
+                <ArrowRight className="w-5 h-5" />
+              </Link>
+
+              <Link
+                href="/demonstracao"
+                onClick={() =>
+                  trackEvent("cta_click", {
+                    cta_location: "hero_demo_link",
+                    page_path: "/",
+                  })
+                }
+                className="w-full sm:w-auto py-4 px-6 rounded-2xl font-bold text-base text-foreground bg-surface border border-border hover:bg-surface-muted hover:border-primary/40 transition-all duration-200 flex items-center justify-center gap-2"
+              >
+                <Monitor className="w-4 h-4 text-primary" />
+                <span>Ver Telas e Demonstração</span>
+              </Link>
+            </div>
 
             <p className="text-xs text-muted-foreground flex items-center gap-2 font-medium">
               <ShieldCheck className="w-4 h-4 text-[#00C2A8] inline" />
@@ -420,6 +440,34 @@ export function LandingView({ plans }: LandingViewProps) {
                   comparações e injeção de links de afiliado com rastreio de cliques.
                 </p>
               </div>
+            </div>
+
+            <div className="mt-12 p-6 sm:p-8 rounded-3xl bg-surface border border-primary/25 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6">
+              <div className="space-y-1.5 text-center md:text-left">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                  Tour Interativo pelo Sistema
+                </span>
+                <h3 className="font-heading text-xl font-bold text-foreground">
+                  Quer ver as telas reais do GeraFeed antes de assinar?
+                </h3>
+                <p className="text-sm text-muted-foreground max-w-2xl">
+                  Navegue pelas telas de criação por YouTube, Instagram e MP3, fila de curadoria RSS, editor visual e conexão WordPress sem plugins.
+                </p>
+              </div>
+              <Link
+                href="/demonstracao"
+                onClick={() =>
+                  trackEvent("cta_click", {
+                    cta_location: "features_demo_banner",
+                    page_path: "/",
+                  })
+                }
+                className="shrink-0 py-3.5 px-6 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-[#2563EB] to-[#7C3AED] hover:opacity-95 transition-all shadow-md shadow-primary/20 flex items-center gap-2"
+              >
+                <Monitor className="w-4 h-4" />
+                <span>Ver Demonstração Completa</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
           </div>
         </section>

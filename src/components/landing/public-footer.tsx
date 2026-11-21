@@ -38,6 +38,11 @@ export function PublicFooter({ currentYear }: PublicFooterProps) {
             </h4>
             <ul className="space-y-2.5 text-sm">
               <li>
+                <Link href="/demonstracao" className="text-muted-foreground hover:text-foreground transition-colors">
+                  Demonstração &amp; Telas
+                </Link>
+              </li>
+              <li>
                 <Link href="/como-funciona" className="text-muted-foreground hover:text-foreground transition-colors">
                   Como Funciona
                 </Link>

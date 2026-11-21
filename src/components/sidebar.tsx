@@ -68,16 +68,23 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile Toggle Button */}
-      <button
-        onClick={() => setIsMobileOpen(!isMobileOpen)}
-        className="lg:hidden fixed top-4 left-4 z-40 p-2.5 rounded-xl bg-surface border border-border text-foreground hover:bg-surface-muted shadow-md cursor-pointer transition-colors"
-        aria-label="Alternar menu"
-      >
-        {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-      </button>
+      {/* Top Bar Responsiva para Celular & Tablet */}
+      <header className="lg:hidden sticky top-0 z-30 h-16 px-4 bg-surface/95 backdrop-blur-md border-b border-border flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsMobileOpen(!isMobileOpen)}
+            className="p-2.5 rounded-xl bg-surface-muted/70 border border-border text-foreground hover:bg-surface-muted cursor-pointer transition-colors"
+            aria-label="Alternar menu"
+          >
+            {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+          <Logo href="/dashboard" size="sm" priority />
+        </div>
+        <ThemeToggle />
+      </header>
 
-      {/* Backdrop for Mobile */}
+      {/* Backdrop for Mobile & Tablet */}
       {isMobileOpen && (
         <div
           onClick={() => setIsMobileOpen(false)}
@@ -87,7 +94,7 @@ export function Sidebar({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed lg:static top-0 left-0 bottom-0 z-30 w-64 bg-surface border-r border-border flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 select-none ${
+        className={`fixed lg:static top-0 left-0 bottom-0 z-40 lg:z-auto w-72 lg:w-64 bg-surface border-r border-border flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 select-none ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
@@ -97,7 +104,17 @@ export function Sidebar({
             <div onClick={() => setIsMobileOpen(false)}>
               <Logo href="/dashboard" size="sm" priority />
             </div>
-            <ThemeToggle />
+            <div className="flex items-center gap-1.5">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={() => setIsMobileOpen(false)}
+                className="lg:hidden p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-muted transition-colors cursor-pointer"
+                aria-label="Fechar menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Navigation Links */}

@@ -81,11 +81,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Valida cupom para CLIENTE BASE
+    // 2. Valida cupom para CLIENTE BASE respeitando o ciclo atual da assinatura
+    const subscriptionCycle: "MONTHLY" | "YEARLY" =
+      subscription.billingCycle === "YEARLY" ? "YEARLY" : "MONTHLY";
+
     const validation = await CouponService.validateCouponForTarget({
       code: cleanCode,
       planId: subscription.planId,
       planSlug: subscription.plan.slug,
+      billingCycle: subscriptionCycle,
       customerTypeContext: "BASE",
       workspaceId,
       userId,
@@ -108,7 +112,7 @@ export async function POST(request: Request) {
 
     const originalAmount = subscription.originalPlanAmount
       ? Number(subscription.originalPlanAmount)
-      : currentPlanPrice;
+      : validation.pricing.originalAmount.toNumber();
     const discountedAmount = validation.pricing.discountedAmount.toNumber();
 
     // 3. Atualizar Assinatura no Asaas se existir asaasSubscriptionId

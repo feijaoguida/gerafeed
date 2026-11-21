@@ -12,7 +12,7 @@ export default async function ProductDetailPage(props: {
   const { id } = await props.params;
 
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-6">
+    <div className="max-w-6xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-6">
       <ProductDetail productId={id} />
     </div>
   );

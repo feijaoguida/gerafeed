@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/cn";
 
 export const cardVariants = cva(
-  "rounded-xl transition-all duration-150 text-card-foreground",
+  "rounded-xl transition-all duration-150 text-card-foreground min-w-0",
   {
     variants: {
       variant: {
@@ -57,7 +57,7 @@ export const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      "font-heading font-semibold text-lg sm:text-xl leading-none tracking-tight text-foreground",
+      "font-heading font-semibold text-lg sm:text-xl leading-snug tracking-tight text-foreground",
       className
     )}
     {...props}
@@ -71,7 +71,7 @@ export const CardDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn("font-sans text-sm text-muted-foreground leading-normal", className)}
+    className={cn("font-sans text-sm text-muted-foreground leading-relaxed", className)}
     {...props}
   />
 ));

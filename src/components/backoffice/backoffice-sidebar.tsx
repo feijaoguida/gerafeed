@@ -36,14 +36,24 @@ export function BackofficeSidebar({ userEmail }: { userEmail?: string | null }) 
 
   return (
     <>
-      {/* Mobile Toggle Button */}
-      <button
-        onClick={() => setIsMobileOpen(!isMobileOpen)}
-        className="lg:hidden fixed top-4 left-4 z-40 p-2.5 rounded-xl bg-surface border border-border text-foreground shadow-lg"
-        aria-label="Alternar menu do Backoffice"
-      >
-        {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-      </button>
+      {/* Top Bar Responsiva para Celular & Tablet */}
+      <header className="lg:hidden sticky top-0 z-30 h-16 px-4 bg-surface/95 backdrop-blur-md border-b border-border flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsMobileOpen(!isMobileOpen)}
+            className="p-2.5 rounded-xl bg-surface-muted/70 border border-border text-foreground hover:bg-surface-muted cursor-pointer transition-colors"
+            aria-label="Alternar menu do Backoffice"
+          >
+            {isMobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-amber-500" />
+            <span className="font-heading text-base font-bold text-foreground">Backoffice</span>
+          </div>
+        </div>
+        <ThemeToggle />
+      </header>
 
       {/* Backdrop for Mobile */}
       {isMobileOpen && (
@@ -55,7 +65,7 @@ export function BackofficeSidebar({ userEmail }: { userEmail?: string | null }) 
 
       {/* Backoffice Sidebar Container */}
       <aside
-        className={`fixed lg:static top-0 left-0 bottom-0 z-30 w-64 bg-surface border-r border-border flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 ${
+        className={`fixed lg:static top-0 left-0 bottom-0 z-40 lg:z-auto w-72 lg:w-64 bg-surface border-r border-border flex flex-col justify-between transition-all duration-300 ease-in-out shrink-0 ${
           isMobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >

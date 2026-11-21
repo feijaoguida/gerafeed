@@ -410,17 +410,18 @@ function RssPublishingQueueContent() {
         description="Filtre por destino WordPress e feeds de origem, processe reescritas com IA e revise antes de publicar."
         icon={<Newspaper className="w-5 h-5" />}
         badge={
-          <Link href="/publishing" className="inline-flex items-center gap-1 text-xs text-primary hover:underline font-medium">
+          <Link href="/publishing" className="inline-flex items-center gap-1 text-xs sm:text-sm text-primary hover:underline font-medium">
             <Layers className="w-3.5 h-3.5" /> Central de Publicação
           </Link>
         }
         actions={
-          <div className="flex flex-wrap items-center gap-3">
-            <Link href="/publishing/manual">
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+            <Link href="/publishing/manual" className="flex-1 sm:flex-initial">
               <Button
                 variant="secondary"
-                size="sm"
-                leadingIcon={<FileEdit className="w-3.5 h-3.5 text-primary" />}
+                size="md"
+                className="w-full sm:w-auto"
+                leadingIcon={<FileEdit className="w-4 h-4 text-primary" />}
               >
                 Criar Matéria / Pauta
               </Button>
@@ -428,20 +429,22 @@ function RssPublishingQueueContent() {
 
             <Button
               variant="outline"
-              size="sm"
+              size="md"
               onClick={handleSyncWpCategories}
               isLoading={isSyncingWp}
-              leadingIcon={<FolderSync className="w-3.5 h-3.5 text-primary" />}
+              className="flex-1 sm:flex-initial"
+              leadingIcon={<FolderSync className="w-4 h-4 text-primary" />}
             >
               Sincronizar Categorias
             </Button>
 
             <Button
               variant="gradient"
-              size="sm"
+              size="md"
               onClick={handleProcessRss}
               isLoading={isProcessingRss}
-              leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
+              className="w-full sm:w-auto"
+              leadingIcon={<RefreshCw className="w-4 h-4" />}
             >
               Buscar Novas Notícias nos Feeds
             </Button>
@@ -500,13 +503,13 @@ function RssPublishingQueueContent() {
       )}
 
       {/* Filter Bar com Card */}
-      <Card className="p-5 space-y-4">
-        <div className="flex items-center gap-2 text-xs font-bold text-foreground uppercase tracking-wider">
-          <Filter className="w-3.5 h-3.5 text-primary" />
+      <Card className="p-4 sm:p-5 space-y-4">
+        <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-foreground uppercase tracking-wider">
+          <Filter className="w-4 h-4 text-primary shrink-0" />
           Filtros de Publicação & Destino
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
           {/* Status */}
           <FormField label="Status da Notícia">
             <Select
@@ -600,7 +603,7 @@ function RssPublishingQueueContent() {
         />
       ) : (
         <div className="space-y-4">
-          <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
+          <div className="text-xs sm:text-sm font-semibold text-muted-foreground flex items-center justify-between">
             <span>Mostrando {(Array.isArray(articles) ? articles : []).length} notícia(s) na fila</span>
           </div>
 
@@ -608,7 +611,7 @@ function RssPublishingQueueContent() {
             {(Array.isArray(articles) ? articles : []).map((art) => (
               <Card
                 key={art.id}
-                className="p-5 shadow-xs hover:border-primary/40 transition-colors space-y-3"
+                className="p-4 sm:p-5 shadow-xs hover:border-primary/40 transition-colors space-y-4 min-w-0 overflow-hidden"
               >
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="space-y-2 flex-1 min-w-0">
@@ -639,17 +642,17 @@ function RssPublishingQueueContent() {
                       )}
                     </div>
 
-                    <h3 className="font-heading text-base font-bold text-foreground leading-snug">
+                    <h3 className="font-heading text-base sm:text-lg font-bold text-foreground leading-snug break-words">
                       {art.title || art.originalTitle}
                     </h3>
-                    <p className="font-sans text-xs text-muted-foreground line-clamp-2">
+                    <p className="font-sans text-sm text-muted-foreground line-clamp-2 leading-relaxed">
                       {art.summary || "Notícia capturada via RSS aguardando reescrita ou revisão editorial."}
                     </p>
                   </div>
 
-                  <div className="flex sm:flex-col items-end justify-between sm:justify-start gap-2 shrink-0">
-                    <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                      <Calendar className="w-3 h-3 text-muted-foreground" />
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
+                    <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
                       {art.originalPublishedAt
                         ? new Date(art.originalPublishedAt).toLocaleDateString("pt-BR")
                         : new Date(art.createdAt).toLocaleDateString("pt-BR")}
@@ -660,46 +663,48 @@ function RssPublishingQueueContent() {
                         href={art.originalUrl}
                         target="_blank"
                         rel="noreferrer noopener"
-                        className="text-[11px] text-primary hover:underline flex items-center gap-1 font-medium"
+                        className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
                       >
-                        Fonte Original <ExternalLink className="w-3 h-3" />
+                        Fonte Original <ExternalLink className="w-3.5 h-3.5" />
                       </a>
                     )}
                   </div>
                 </div>
 
                 {/* Actions toolbar */}
-                <div className="pt-3 border-t border-border flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
+                <div className="pt-3 border-t border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     {art.status === "PENDING" && !art.title && (
                       <Button
                         variant="secondary"
-                        size="sm"
+                        size="md"
+                        className="w-full sm:w-auto"
                         onClick={() => handleProcessAi(art.id, false)}
                         isLoading={isProcessingAiId === art.id}
-                        leadingIcon={<Sparkles className="w-3.5 h-3.5 text-primary" />}
+                        leadingIcon={<Sparkles className="w-4 h-4 text-primary" />}
                       >
                         Processar com IA
                       </Button>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                     {art.status === "PENDING" && (
                       <>
                         <Button
                           variant="ghost"
-                          size="sm"
+                          size="md"
                           onClick={() => handleReject(art.id)}
-                          className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+                          className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex-1 sm:flex-initial"
                         >
                           Rejeitar
                         </Button>
-                        <Link href={`/articles/${art.id}`}>
+                        <Link href={`/articles/${art.id}`} className="flex-1 sm:flex-initial">
                           <Button
                             variant="gradient"
-                            size="sm"
-                            leadingIcon={<Edit3 className="w-3.5 h-3.5" />}
+                            size="md"
+                            className="w-full sm:w-auto"
+                            leadingIcon={<Edit3 className="w-4 h-4" />}
                           >
                             Revisar & Publicar
                           </Button>
@@ -710,20 +715,22 @@ function RssPublishingQueueContent() {
                     {art.status === "REJECTED" && (
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="md"
+                        className="w-full sm:w-auto"
                         onClick={() => handleRepublish(art.id)}
-                        leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                        leadingIcon={<RotateCcw className="w-4 h-4" />}
                       >
                         Restaurar para Pendentes
                       </Button>
                     )}
 
                     {art.status === "PUBLISHED" && (
-                      <Link href={`/articles/${art.id}`}>
+                      <Link href={`/articles/${art.id}`} className="w-full sm:w-auto">
                         <Button
                           variant="outline"
-                          size="sm"
-                          leadingIcon={<Edit3 className="w-3.5 h-3.5" />}
+                          size="md"
+                          className="w-full sm:w-auto"
+                          leadingIcon={<Edit3 className="w-4 h-4" />}
                         >
                           Ver / Editar Publicação
                         </Button>

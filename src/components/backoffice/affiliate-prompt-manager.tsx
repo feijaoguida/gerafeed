@@ -304,7 +304,7 @@ export function AffiliatePromptManager() {
   const uniqueTypes = Array.from(new Set(templates.map((t) => t.type)));
 
   return (
-    <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
       {/* Header com PageHeader */}
       <PageHeader
         title="Prompts Globais de Afiliados"
@@ -359,10 +359,10 @@ export function AffiliatePromptManager() {
             return (
               <Card
                 key={type}
-                className="p-5 flex flex-col justify-between shadow-xs hover:border-primary/40 transition-colors"
+                className="min-w-0 overflow-hidden p-5 flex flex-col justify-between shadow-xs hover:border-primary/40 transition-colors"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <Badge variant="purple" size="sm">
                       {type}
                     </Badge>
@@ -390,7 +390,7 @@ export function AffiliatePromptManager() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-border">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
                   <Button
                     type="button"
                     variant="ghost"

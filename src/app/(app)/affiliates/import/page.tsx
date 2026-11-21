@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function AffiliateImportPage() {
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto w-full space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6">
       <PageHeader
         title="Importar Produto de Afiliado"
         description="Cole links de afiliados do Mercado Livre para extrair metadados, revisar dados e salvar no catálogo do seu workspace."

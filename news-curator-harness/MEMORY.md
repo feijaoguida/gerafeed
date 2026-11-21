@@ -617,3 +617,15 @@ A contratação de planos no Asaas deve ser feita gerando a assinatura (`POST /v
 
 
 
+
+# Phase 43. Seleção Mensal/Anual na Landing Page e Cupons por Ciclo de Cobrança
+
+## Vitrine de Planos (`PricingCarousel` e `UpgradePage`)
+- `PricingCarousel` (`src/components/landing/pricing-carousel.tsx`), reutilizado em `/` e `/demonstracao`, possui abas interativas **Mensal / Anual**.
+- No modo **Anual**, planos pagos exibem o valor anual (`/ano`) calculado a partir de `monthlyPrice` e `annualDiscountPercent`, seguido imediatamente abaixo pelo valor mensal equivalente (`Equivale a R$ XX,XX/mês`) e selo de economia, enviando `&cycle=yearly` para `/register`.
+- A tela `/settings/billing/upgrade` segue o mesmo padrão, exibindo o equivalente mensal abaixo do valor anual e sincronizando o cupom aplicado ao alternar entre Mensal e Anual.
+
+## Cupons Restritos por Ciclo (`Coupon.billingCycle`)
+- Enum `CouponBillingCycle` (`MONTHLY`, `YEARLY`, `BOTH`) no campo `Coupon.billingCycle` com `@default(BOTH)` para retrocompatibilidade.
+- `CouponService.validateCouponForTarget` valida estritamente o ciclo de pagamento (`YEARLY_CYCLE_ONLY` / `MONTHLY_CYCLE_ONLY`), registra rejeições em `SystemErrorLog` (`module: "BILLING"`) e calcula o desconto sobre `calculateAnnualPlanPrice(monthlyPrice, annualDiscountPercent)` quando `billingCycle === "YEARLY"`.
+- No Backoffice (`/backoffice/coupons`), a validação de sanidade financeira e o simulador em tempo real respeitam o ciclo escolhido (`MONTHLY`, `YEARLY` ou `BOTH`).

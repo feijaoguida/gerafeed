@@ -101,6 +101,7 @@ export function RegisterView() {
         body: JSON.stringify({
           code: couponCodeInput.trim(),
           planSlug: activePlanSlug,
+          cycle,
           customerTypeContext: "NEW",
         }),
       });
@@ -375,26 +376,402 @@ export function RegisterView() {
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-background text-foreground transition-colors duration-200">
-      {/* Lado Esquerdo — Painel Institucional GeraFeed */}
-      <div className="lg:w-[48%] bg-gradient-to-br from-[#0F172A] via-[#111F38] to-[#0A1224] p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden text-white selection:bg-primary selection:text-white">
+      {/* Lado Principal (Primeiro no DOM) — Formulário de Cadastro em Etapas */}
+      <div className="flex-1 lg:w-[56%] flex flex-col justify-between p-4 sm:p-8 lg:p-12 xl:p-16 bg-background transition-colors duration-200">
+        <div className="flex items-center justify-between gap-4">
+          <Logo href="/" size="md" priority />
+          <ThemeToggle />
+        </div>
+
+        <div className="w-full max-w-[540px] mx-auto my-6 sm:my-auto p-6 sm:p-8 md:p-10 rounded-2xl sm:rounded-3xl bg-surface border border-border shadow-xl shadow-primary/5 space-y-6">
+          {/* Card Indicador de Plano Selecionado */}
+          {isPaid && (
+            <div className="p-3.5 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-between gap-2 text-xs sm:text-sm">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse shrink-0" />
+                <span className="text-foreground font-medium truncate">
+                  Plano selecionado: <strong className="uppercase text-primary">{activePlanSlug}</strong> ({cycle === "YEARLY" ? "Anual" : "Mensal"})
+                </span>
+              </div>
+              <Link
+                href="/#precos"
+                className="text-primary font-semibold hover:underline shrink-0"
+              >
+                Trocar
+              </Link>
+            </div>
+          )}
+
+          {/* Badge de Cupom Ativo */}
+          {appliedCoupon && (
+            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between gap-2 text-xs sm:text-sm text-emerald-700 dark:text-emerald-300">
+              <div className="flex items-center gap-2 min-w-0">
+                <Tag className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  Cupom <strong>{appliedCoupon.code}</strong> ativo: {appliedCoupon.summaryText || appliedCoupon.durationLabel}
+                </span>
+              </div>
+              {step === "email_step" && (
+                <button
+                  type="button"
+                  onClick={handleRemoveCoupon}
+                  className="text-rose-500 hover:underline font-semibold ml-2 cursor-pointer shrink-0"
+                >
+                  Remover
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Cabeçalho do Passo */}
+          <div>
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold uppercase tracking-wider text-primary mb-1.5">
+              {step === "email_step" && <span>Passo 1 de 3 • Identificação</span>}
+              {step === "otp_step" && <span>Passo 2 de 3 • Confirmação de E-mail</span>}
+              {step === "password_step" && <span>Passo 3 de 3 • Criação de Senha</span>}
+            </div>
+
+            <Heading2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              {step === "email_step" && "Crie sua conta no GeraFeed"}
+              {step === "otp_step" && "Confirme seu e-mail"}
+              {step === "password_step" && "Defina sua senha de acesso"}
+            </Heading2>
+
+            <Text variant="muted" className="mt-2 leading-relaxed text-sm sm:text-base">
+              {step === "email_step" && "Preencha seus dados para receber o código de verificação."}
+              {step === "otp_step" && `Digite o código de 6 dígitos enviado para ${email}.`}
+              {step === "password_step" && "Quase pronto! Crie uma senha segura para proteger sua conta."}
+            </Text>
+          </div>
+
+          {/* Feedback de Erro ou Sucesso */}
+          {error && (
+            <div
+              className={`p-4 rounded-xl border text-sm flex items-start gap-3 ${
+                error.toLowerCase().includes("suporte")
+                  ? "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300"
+                  : "bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400"
+              }`}
+            >
+              <AlertCircle
+                className={`w-5 h-5 shrink-0 mt-0.5 ${
+                  error.toLowerCase().includes("suporte") ? "text-amber-500" : "text-rose-500"
+                }`}
+              />
+              <div className="space-y-1">
+                <span className="font-medium leading-relaxed block">{error}</span>
+                {error.toLowerCase().includes("suporte") && (
+                  <p className="text-xs sm:text-sm text-muted-foreground mt-1">
+                    Se você é o proprietário legítimo deste site, entre em contato através de{" "}
+                    <a href="mailto:suporte@gerafeed.com.br" className="underline font-semibold hover:text-foreground">
+                      suporte@gerafeed.com.br
+                    </a>{" "}
+                    para solicitar a liberação de uso.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {successMessage && !error && (
+            <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-2.5">
+              <Check className="w-4 h-4 shrink-0 text-emerald-500" />
+              <span>{successMessage}</span>
+            </div>
+          )}
+
+          {/* ETAPA 1: Dados do Membro e Empresa, E-mail e Termos */}
+          {step === "email_step" && (
+            <form onSubmit={handleSendCode} className="space-y-4">
+              <FormField label="Nome completo" required>
+                <Input
+                  type="text"
+                  required
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Seu nome completo"
+                  className="h-12 text-base sm:text-sm"
+                  leadingIcon={<User className="w-4 h-4 text-muted-foreground" />}
+                />
+              </FormField>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <FormField label="Nome da empresa" required>
+                  <Input
+                    type="text"
+                    required
+                    autoComplete="organization"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Ex: Portal Tech"
+                    className="h-12 text-base sm:text-sm"
+                    leadingIcon={<Building2 className="w-4 h-4 text-muted-foreground" />}
+                  />
+                </FormField>
+
+                <FormField label="Telefone / WhatsApp" required>
+                  <Input
+                    type="tel"
+                    required
+                    autoComplete="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="(11) 99999-9999"
+                    className="h-12 text-base sm:text-sm"
+                    leadingIcon={<Phone className="w-4 h-4 text-muted-foreground" />}
+                  />
+                </FormField>
+              </div>
+
+              <FormField label="Site / Endereço do site" required>
+                <Input
+                  type="text"
+                  required
+                  autoComplete="url"
+                  value={website}
+                  onChange={(e) => setWebsite(e.target.value)}
+                  placeholder="https://seusite.com.br"
+                  className="h-12 text-base sm:text-sm"
+                  leadingIcon={<Globe className="w-4 h-4 text-muted-foreground" />}
+                />
+              </FormField>
+
+              <FormField label="E-mail profissional" required>
+                <Input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="voce@empresa.com"
+                  className="h-12 text-base sm:text-sm"
+                  leadingIcon={<Mail className="w-4 h-4 text-muted-foreground" />}
+                />
+              </FormField>
+
+              {/* Seção Opcional de Cupom de Desconto */}
+              {!appliedCoupon && (
+                <FormField label="Cupom de desconto (opcional)">
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    <Input
+                      type="text"
+                      value={couponCodeInput}
+                      onChange={(e) => {
+                        setCouponCodeInput(e.target.value.toUpperCase());
+                        if (couponError) setCouponError(null);
+                      }}
+                      placeholder="Ex: PROMO3MESES"
+                      className="uppercase font-mono h-11 text-base sm:text-sm"
+                      leadingIcon={<Tag className="w-4 h-4 text-muted-foreground" />}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleValidateCoupon();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleValidateCoupon}
+                      isLoading={isValidatingCoupon}
+                      disabled={!couponCodeInput.trim() || isValidatingCoupon}
+                      className="h-11 px-5 shrink-0"
+                    >
+                      Aplicar
+                    </Button>
+                  </div>
+                  {couponError && (
+                    <p className="text-xs sm:text-sm text-rose-500 mt-1">{couponError}</p>
+                  )}
+                </FormField>
+              )}
+
+              <div className="pt-1">
+                <label className="flex items-start gap-3 cursor-pointer text-xs sm:text-sm text-muted-foreground leading-relaxed select-none">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={agreeTerms}
+                    onChange={(e) => setAgreeTerms(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 sm:h-5 sm:w-5 rounded border-border text-primary focus:ring-primary accent-primary cursor-pointer shrink-0"
+                  />
+                  <span>
+                    Concordo com os{" "}
+                    <a href="#termos" className="font-semibold text-primary hover:underline">
+                      Termos de Uso
+                    </a>{" "}
+                    e a{" "}
+                    <a href="#privacidade" className="font-semibold text-primary hover:underline">
+                      Política de Privacidade
+                    </a>
+                    .
+                  </span>
+                </label>
+              </div>
+
+              <Button
+                type="submit"
+                variant="gradient"
+                size="lg"
+                className="w-full h-12 sm:h-13 text-base font-bold shadow-lg shadow-primary/25 mt-2"
+                isLoading={isLoading}
+                trailingIcon={!isLoading && <ArrowRight className="w-5 h-5" />}
+              >
+                Continuar e Receber Código
+              </Button>
+            </form>
+          )}
+
+          {/* ETAPA 2: Digitação do Código OTP */}
+          {step === "otp_step" && (
+            <form onSubmit={handleVerifyOtp} className="space-y-5">
+              <FormField label="Código de 6 dígitos" required>
+                <div className="relative">
+                  <Input
+                    type="text"
+                    required
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                    value={otpCode}
+                    onChange={(e) => {
+                      const clean = e.target.value.replace(/\D/g, "").slice(0, 6);
+                      setOtpCode(clean);
+                    }}
+                    placeholder="000000"
+                    className="text-center font-mono text-2xl sm:text-3xl font-bold tracking-[8px] h-14"
+                    leadingIcon={<KeyRound className="w-4 h-4 text-muted-foreground" />}
+                  />
+                </div>
+              </FormField>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-muted-foreground">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("email_step");
+                    setError(null);
+                    setSuccessMessage(null);
+                  }}
+                  className="hover:text-foreground underline cursor-pointer"
+                >
+                  Alterar e-mail informado
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleResendCode}
+                  disabled={resendCooldown > 0 || isLoading}
+                  className="flex items-center gap-1.5 hover:text-foreground disabled:opacity-50 disabled:pointer-events-none cursor-pointer text-primary font-medium"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>
+                    {resendCooldown > 0
+                      ? `Reenviar em ${resendCooldown}s`
+                      : "Reenviar código"}
+                  </span>
+                </button>
+              </div>
+
+              <Button
+                type="submit"
+                variant="gradient"
+                size="lg"
+                className="w-full h-12 sm:h-13 text-base font-bold shadow-lg shadow-primary/25 mt-2"
+                isLoading={isLoading}
+                disabled={otpCode.length !== 6}
+                trailingIcon={!isLoading && <ShieldCheck className="w-5 h-5" />}
+              >
+                Confirmar Código
+              </Button>
+            </form>
+          )}
+
+          {/* ETAPA 3: Criação da Senha */}
+          {step === "password_step" && (
+            <form onSubmit={handleFinalRegister} className="space-y-4">
+              <FormField label="Defina sua senha" required>
+                <div className="relative">
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Mínimo de 6 caracteres"
+                    className="h-12 text-base"
+                    trailingIcon={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer p-1"
+                        aria-label="Alternar visualização da senha"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-5 h-5" />
+                        ) : (
+                          <Eye className="w-5 h-5" />
+                        )}
+                      </button>
+                    }
+                  />
+                </div>
+              </FormField>
+
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                Sua senha é criptografada e protegida com SALT seguro antes de ser gravada.
+              </p>
+
+              <Button
+                type="submit"
+                variant="gradient"
+                size="lg"
+                className="w-full h-12 sm:h-13 text-base font-bold shadow-lg shadow-primary/25 mt-2"
+                isLoading={isLoading}
+                trailingIcon={!isLoading && <ArrowRight className="w-5 h-5" />}
+              >
+                {isPaid ? "Concluir Cadastro e Ir para Pagamento" : "Concluir Cadastro e Começar"}
+              </Button>
+            </form>
+          )}
+
+          <p className="text-center text-sm sm:text-base text-muted-foreground pt-1">
+            Já tem uma conta?{" "}
+            <Link
+              href="/login"
+              className="font-semibold text-primary hover:underline transition-colors"
+            >
+              Fazer login
+            </Link>
+          </p>
+        </div>
+
+        <div className="text-center text-xs sm:text-sm text-muted-foreground pt-2">
+          © {new Date().getFullYear()} GeraFeed. Inteligência que publica.
+        </div>
+      </div>
+
+      {/* Painel Institucional GeraFeed (Segundo no DOM — à direita no PC, abaixo no Celular/Tablet) */}
+      <div className="lg:w-[44%] bg-gradient-to-br from-[#0F172A] via-[#111F38] to-[#0A1224] p-6 sm:p-10 lg:p-14 flex flex-col justify-between relative overflow-hidden text-white selection:bg-primary selection:text-white">
         <BrandDecoration variant="waves" />
         <BrandDecoration variant="glow" />
 
-        {/* Top Logo */}
-        <div className="relative z-10">
+        {/* Top Logo (Desktop) */}
+        <div className="relative z-10 hidden lg:block">
           <Logo href="/" size="md" forceDark priority />
         </div>
 
         {/* Center Content */}
-        <div className="my-12 lg:my-0 max-w-lg relative z-10">
-          <Heading1 className="text-3xl sm:text-4xl lg:text-[40px] text-white leading-tight mb-8">
+        <div className="my-6 lg:my-0 max-w-lg relative z-10">
+          <Heading1 className="text-2xl sm:text-3xl lg:text-[40px] text-white leading-tight mb-6 sm:mb-8">
             Conteúdo que flui. <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#38BDF8] via-[#818CF8] to-[#C084FC]">
               Inteligência que publica.
             </span>
           </Heading1>
 
-          <div className="space-y-6">
+          <div className="space-y-5 sm:space-y-6">
             <div className="flex items-start gap-4">
               <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0 mt-0.5 border border-white/10 shadow-xs">
                 <Clock className="w-5 h-5 text-[#38BDF8]" />
@@ -440,379 +817,13 @@ export function RegisterView() {
         </div>
 
         {/* Bottom Testimonial */}
-        <div className="relative z-10 pt-8 border-t border-white/10 text-sm">
+        <div className="relative z-10 pt-6 sm:pt-8 border-t border-white/10 text-sm">
           <p className="text-slate-300 italic">
             &ldquo;A melhor ferramenta para operação de portais de notícias e afiliados.&rdquo;
           </p>
           <p className="text-xs text-blue-300/80 mt-1 font-medium font-heading">
             — Equipe Editorial Web
           </p>
-        </div>
-      </div>
-
-      {/* Lado Direito — Formulário de Cadastro em Etapas */}
-      <div className="flex-1 flex flex-col justify-between p-6 sm:p-12 lg:p-20 bg-background transition-colors duration-200">
-        <div className="flex justify-end">
-          <ThemeToggle />
-        </div>
-
-        <div className="w-full max-w-[440px] mx-auto space-y-6 my-auto">
-          {/* Card Indicador de Plano Selecionado */}
-          {isPaid && (
-            <div className="p-3.5 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-                <span className="text-foreground font-medium">
-                  Plano selecionado: <strong className="uppercase text-primary">{activePlanSlug}</strong> ({cycle === "YEARLY" ? "Anual" : "Mensal"})
-                </span>
-              </div>
-              <Link
-                href="/#precos"
-                className="text-primary font-semibold hover:underline"
-              >
-                Trocar
-              </Link>
-            </div>
-          )}
-
-          {/* Badge de Cupom Ativo */}
-          {appliedCoupon && (
-            <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-300">
-              <div className="flex items-center gap-2">
-                <Tag className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>
-                  Cupom <strong>{appliedCoupon.code}</strong> ativo: {appliedCoupon.summaryText || appliedCoupon.durationLabel}
-                </span>
-              </div>
-              {step === "email_step" && (
-                <button
-                  type="button"
-                  onClick={handleRemoveCoupon}
-                  className="text-rose-500 hover:underline font-semibold ml-2 cursor-pointer"
-                >
-                  Remover
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Cabeçalho do Passo */}
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary mb-1">
-              {step === "email_step" && <span>Passo 1 de 3 • Identificação</span>}
-              {step === "otp_step" && <span>Passo 2 de 3 • Confirmação de E-mail</span>}
-              {step === "password_step" && <span>Passo 3 de 3 • Criação de Senha</span>}
-            </div>
-
-            <Heading2 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              {step === "email_step" && "Crie sua conta no GeraFeed"}
-              {step === "otp_step" && "Confirme seu e-mail"}
-              {step === "password_step" && "Defina sua senha de acesso"}
-            </Heading2>
-
-            <Text variant="muted" className="mt-1.5 leading-relaxed text-sm">
-              {step === "email_step" && "Preencha seus dados para receber o código de verificação."}
-              {step === "otp_step" && `Digite o código de 6 dígitos enviado para ${email}.`}
-              {step === "password_step" && "Quase pronto! Crie uma senha segura para proteger sua conta."}
-            </Text>
-          </div>
-
-          {/* Feedback de Erro ou Sucesso */}
-          {error && (
-            <div
-              className={`p-4 rounded-xl border text-sm flex items-start gap-3 ${
-                error.toLowerCase().includes("suporte")
-                  ? "bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300"
-                  : "bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400"
-              }`}
-            >
-              <AlertCircle
-                className={`w-5 h-5 shrink-0 mt-0.5 ${
-                  error.toLowerCase().includes("suporte") ? "text-amber-500" : "text-rose-500"
-                }`}
-              />
-              <div className="space-y-1">
-                <span className="font-medium leading-relaxed block">{error}</span>
-                {error.toLowerCase().includes("suporte") && (
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Se você é o proprietário legítimo deste site, entre em contato através de{" "}
-                    <a href="mailto:suporte@gerafeed.com.br" className="underline font-semibold hover:text-foreground">
-                      suporte@gerafeed.com.br
-                    </a>{" "}
-                    para solicitar a liberação de uso.
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          {successMessage && !error && (
-            <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-2.5">
-              <Check className="w-4 h-4 shrink-0 text-emerald-500" />
-              <span>{successMessage}</span>
-            </div>
-          )}
-
-          {/* ETAPA 1: Dados do Membro e Empresa, E-mail e Termos */}
-          {step === "email_step" && (
-            <form onSubmit={handleSendCode} className="space-y-4">
-              <FormField label="Nome completo" required>
-                <Input
-                  type="text"
-                  required
-                  autoComplete="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Seu nome completo"
-                  leadingIcon={<User className="w-4 h-4 text-muted-foreground" />}
-                />
-              </FormField>
-
-              <FormField label="Nome da empresa" required>
-                <Input
-                  type="text"
-                  required
-                  autoComplete="organization"
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="Ex: Portal Notícias Tech ou Agência Digital"
-                  leadingIcon={<Building2 className="w-4 h-4 text-muted-foreground" />}
-                />
-              </FormField>
-
-              <FormField label="Site / Endereço do site" required>
-                <Input
-                  type="text"
-                  required
-                  autoComplete="url"
-                  value={website}
-                  onChange={(e) => setWebsite(e.target.value)}
-                  placeholder="https://seusite.com.br"
-                  leadingIcon={<Globe className="w-4 h-4 text-muted-foreground" />}
-                />
-              </FormField>
-
-              <FormField label="Telefone / WhatsApp" required>
-                <Input
-                  type="tel"
-                  required
-                  autoComplete="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="(11) 99999-9999"
-                  leadingIcon={<Phone className="w-4 h-4 text-muted-foreground" />}
-                />
-              </FormField>
-
-              <FormField label="E-mail profissional" required>
-                <Input
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="voce@empresa.com"
-                  leadingIcon={<Mail className="w-4 h-4 text-muted-foreground" />}
-                />
-              </FormField>
-
-              {/* Seção Opcional de Cupom de Desconto */}
-              {!appliedCoupon && (
-                <FormField label="Cupom de desconto (opcional)">
-                  <div className="flex gap-2">
-                    <Input
-                      type="text"
-                      value={couponCodeInput}
-                      onChange={(e) => {
-                        setCouponCodeInput(e.target.value.toUpperCase());
-                        if (couponError) setCouponError(null);
-                      }}
-                      placeholder="Ex: PROMO3MESES"
-                      className="uppercase font-mono text-sm"
-                      leadingIcon={<Tag className="w-4 h-4 text-muted-foreground" />}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleValidateCoupon();
-                        }
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleValidateCoupon}
-                      isLoading={isValidatingCoupon}
-                      disabled={!couponCodeInput.trim() || isValidatingCoupon}
-                    >
-                      Aplicar
-                    </Button>
-                  </div>
-                  {couponError && (
-                    <p className="text-xs text-rose-500 mt-1">{couponError}</p>
-                  )}
-                </FormField>
-              )}
-
-              <div className="pt-1">
-                <label className="flex items-start gap-2.5 cursor-pointer text-xs text-muted-foreground leading-relaxed select-none">
-                  <input
-                    type="checkbox"
-                    required
-                    checked={agreeTerms}
-                    onChange={(e) => setAgreeTerms(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary accent-primary cursor-pointer"
-                  />
-                  <span>
-                    Concordo com os{" "}
-                    <a href="#termos" className="font-semibold text-primary hover:underline">
-                      Termos de Uso
-                    </a>{" "}
-                    e a{" "}
-                    <a href="#privacidade" className="font-semibold text-primary hover:underline">
-                      Política de Privacidade
-                    </a>
-                    .
-                  </span>
-                </label>
-              </div>
-
-              <Button
-                type="submit"
-                variant="gradient"
-                size="lg"
-                className="w-full mt-2"
-                isLoading={isLoading}
-                trailingIcon={!isLoading && <ArrowRight className="w-4 h-4" />}
-              >
-                Continuar e Receber Código
-              </Button>
-            </form>
-          )}
-
-          {/* ETAPA 2: Digitação do Código OTP */}
-          {step === "otp_step" && (
-            <form onSubmit={handleVerifyOtp} className="space-y-5">
-              <FormField label="Código de 6 dígitos" required>
-                <div className="relative">
-                  <Input
-                    type="text"
-                    required
-                    maxLength={6}
-                    autoComplete="one-time-code"
-                    value={otpCode}
-                    onChange={(e) => {
-                      const clean = e.target.value.replace(/\D/g, "").slice(0, 6);
-                      setOtpCode(clean);
-                    }}
-                    placeholder="000000"
-                    className="text-center font-mono text-2xl font-bold tracking-[8px] h-14"
-                    leadingIcon={<KeyRound className="w-4 h-4 text-muted-foreground" />}
-                  />
-                </div>
-              </FormField>
-
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep("email_step");
-                    setError(null);
-                    setSuccessMessage(null);
-                  }}
-                  className="hover:text-foreground underline cursor-pointer"
-                >
-                  Alterar e-mail informado
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleResendCode}
-                  disabled={resendCooldown > 0 || isLoading}
-                  className="flex items-center gap-1.5 hover:text-foreground disabled:opacity-50 disabled:pointer-events-none cursor-pointer text-primary font-medium"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>
-                    {resendCooldown > 0
-                      ? `Reenviar em ${resendCooldown}s`
-                      : "Reenviar código"}
-                  </span>
-                </button>
-              </div>
-
-              <Button
-                type="submit"
-                variant="gradient"
-                size="lg"
-                className="w-full mt-2"
-                isLoading={isLoading}
-                disabled={otpCode.length !== 6}
-                trailingIcon={!isLoading && <ShieldCheck className="w-4 h-4" />}
-              >
-                Confirmar Código
-              </Button>
-            </form>
-          )}
-
-          {/* ETAPA 3: Criação da Senha */}
-          {step === "password_step" && (
-            <form onSubmit={handleFinalRegister} className="space-y-4">
-              <FormField label="Defina sua senha" required>
-                <div className="relative">
-                  <Input
-                    type={showPassword ? "text" : "password"}
-                    required
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo de 6 caracteres"
-                    trailingIcon={
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                        aria-label="Alternar visualização da senha"
-                      >
-                        {showPassword ? (
-                          <EyeOff className="w-4 h-4" />
-                        ) : (
-                          <Eye className="w-4 h-4" />
-                        )}
-                      </button>
-                    }
-                  />
-                </div>
-              </FormField>
-
-              <p className="text-xs text-muted-foreground">
-                Sua senha é criptografada e protegida com SALT seguro antes de ser gravada.
-              </p>
-
-              <Button
-                type="submit"
-                variant="gradient"
-                size="lg"
-                className="w-full mt-2"
-                isLoading={isLoading}
-                trailingIcon={!isLoading && <ArrowRight className="w-4 h-4" />}
-              >
-                {isPaid ? "Concluir Cadastro e Ir para Pagamento" : "Concluir Cadastro e Começar"}
-              </Button>
-            </form>
-          )}
-
-          <p className="text-center text-sm text-muted-foreground pt-1">
-            Já tem uma conta?{" "}
-            <Link
-              href="/login"
-              className="font-semibold text-primary hover:underline transition-colors"
-            >
-              Fazer login
-            </Link>
-          </p>
-        </div>
-
-        <div className="text-center text-xs text-muted-foreground">
-          © {new Date().getFullYear()} GeraFeed. Inteligência que publica.
         </div>
       </div>
     </div>

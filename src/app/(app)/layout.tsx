@@ -52,10 +52,10 @@ export default async function AppLayout({
   }
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground transition-colors duration-200">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-background text-foreground transition-colors duration-200 overflow-x-hidden">
       <Suspense
         fallback={
-          <div className="w-64 bg-surface border-r border-border shrink-0" />
+          <div className="hidden lg:block w-64 bg-surface border-r border-border shrink-0" />
         }
       >
         <Sidebar
@@ -64,7 +64,7 @@ export default async function AppLayout({
           hasManualCreation={hasManualCreation}
         />
       </Suspense>
-      <div className="flex-1 min-w-0 flex flex-col">{children}</div>
+      <main className="flex-1 min-w-0 w-full flex flex-col">{children}</main>
     </div>
   );
 }

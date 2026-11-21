@@ -17,6 +17,7 @@ interface PublicHeaderProps {
 }
 
 const DEFAULT_NAV_LINKS: NavLinkItem[] = [
+  { label: "Demonstração", href: "/demonstracao" },
   { label: "Como Funciona", href: "/como-funciona" },
   { label: "WordPress", href: "/automacao-wordpress" },
   { label: "RSS Feeds", href: "/rss-para-wordpress" },
@@ -49,11 +50,11 @@ export function PublicHeader({
         </nav>
 
         {/* CTA Buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <ThemeToggle />
           <Link
             href="/login"
-            className="text-sm font-medium text-muted-foreground hover:text-foreground px-3 py-2 rounded-lg hover:bg-surface-muted transition-colors"
+            className="text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground px-2.5 sm:px-3 py-2 rounded-lg hover:bg-surface-muted transition-colors whitespace-nowrap"
           >
             Entrar
           </Link>
@@ -64,11 +65,11 @@ export function PublicHeader({
                 cta_location: ctaLocation,
               })
             }
-            className="relative group overflow-hidden px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-[#2563EB] to-[#7C3AED] hover:opacity-95 transition-all duration-300 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 hover:-translate-y-0.5"
+            className="relative group overflow-hidden px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#2563EB] to-[#7C3AED] hover:opacity-95 transition-all duration-300 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 hover:-translate-y-0.5 whitespace-nowrap"
           >
             <span className="relative z-10 flex items-center gap-1.5">
               Comece Grátis
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-0.5 transition-transform" />
             </span>
           </Link>
         </div>

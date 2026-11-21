@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function NewProductPage() {
   return (
-    <div className="max-w-6xl mx-auto p-6 space-y-6">
+    <div className="max-w-6xl mx-auto w-full p-4 sm:p-6 lg:p-8 space-y-6">
       <ProductNew />
     </div>
   );

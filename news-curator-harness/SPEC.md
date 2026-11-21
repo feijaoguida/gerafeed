@@ -3765,3 +3765,31 @@ Sequência detalhada em `news-curator-harness/PLAN-phase42-youtube-instagram-aud
 
 
 
+
+---
+
+# Phase 43. Seleção Mensal/Anual na Landing Page e Cupons de Desconto por Ciclo de Cobrança
+
+## 1. Objetivo
+1. Adicionar na vitrine pública de planos (`PricingCarousel`, exibida na landing page `/` e em `/demonstracao`) abas de seleção **Mensal / Anual** no mesmo padrão da tela de Upgrade (`/settings/billing/upgrade`):
+   - Na aba **Mensal**: exibir o valor mensal (`/mês`) e enviar `cycle=monthly` ao `/register`.
+   - Na aba **Anual**: exibir o valor anual (`/ano`) calculado com `annualDiscountPercent` e, logo abaixo, o valor equivalente por mês (`equivale a R$ XX,XX/mês`) + selo de economia, enviando `cycle=yearly` ao `/register`.
+   - Exibir o mesmo equivalente mensal abaixo do valor anual em `/settings/billing/upgrade`.
+2. Permitir ao SuperAdmin definir, ao criar/editar um Cupom de Desconto no Backoffice (`/backoffice/coupons`), se o cupom vale para **Apenas Mensal (`MONTHLY`)**, **Apenas Anual (`YEARLY`)** ou **Ambos (`BOTH`)**, com validação estrita server-side e cálculo do desconto sobre o valor anual real quando o ciclo for `YEARLY`.
+
+## 2. Modelo de Dados e Regras de Negócio
+- Novo enum Prisma `CouponBillingCycle` (`MONTHLY`, `YEARLY`, `BOTH`) e campo `Coupon.billingCycle @default(BOTH)`.
+- `CouponService.validateCouponForTarget` valida `billingCycle`:
+  - `YEARLY` exigido mas `MONTHLY` recebido → rejeita com `YEARLY_CYCLE_ONLY` + `SystemErrorLog`.
+  - `MONTHLY` exigido mas `YEARLY` recebido → rejeita com `MONTHLY_CYCLE_ONLY` + `SystemErrorLog`.
+- Base de cálculo de desconto:
+  - `MONTHLY`: `plan.monthlyPrice`.
+  - `YEARLY`: `calculateAnnualPlanPrice(plan.monthlyPrice, plan.annualDiscountPercent)`.
+
+## 3. Plano de Tasks e Definition of Done Phase 43
+Sequência detalhada em `news-curator-harness/PLAN-phase43-landing-annual-pricing-and-cycle-coupons.md` e `news-curator-harness/tasks/314-*.md` a `317-*.md`:
+
+- [x] **Task 314** (`tasks/314-coupon-billing-cycle-schema-and-service.md`): Enum `CouponBillingCycle`, campo `Coupon.billingCycle`, `prisma db push` e validação/precificação por ciclo no `CouponService`.
+- [x] **Task 315** (`tasks/315-backoffice-coupon-cycle-api-and-ui.md`): APIs do Backoffice e UI `CouponManager` com seletor Mensal/Anual/Ambos, badge nos cards e simulador em tempo real.
+- [x] **Task 316** (`tasks/316-landing-pricing-tabs-and-billing-cycle-coupon-flows.md`): Abas Mensal/Anual em `PricingCarousel`, equivalente mensal no Upgrade e propagação de `cycle` em `/register`, `/checkout/billing`, `/api/billing/coupons/*` e `/api/billing/checkout`.
+- [x] **Task 317** (`tasks/317-phase43-e2e-tests-security-audit-and-hardening.md`): Suíte E2E `scripts/phase43/test-annual-pricing-and-cycle-coupons-e2e.ts`, auditoria de segurança, `npx tsc --noEmit`, `npm run lint`, `npm run build` e evidências.

@@ -171,6 +171,7 @@ export default function UpgradePage() {
     discountValue: number;
     durationMonths: number;
     durationLabel: string;
+    billingCycle?: "MONTHLY" | "YEARLY" | "BOTH";
     applicablePlanIds?: string[];
   } | null>(null);
 
@@ -188,6 +189,7 @@ export default function UpgradePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code: clean,
+          cycle,
           customerTypeContext: "BASE",
         }),
       });
@@ -206,12 +208,31 @@ export default function UpgradePage() {
         discountValue: Number(data.coupon.discountValue),
         durationMonths: data.coupon.durationMonths,
         durationLabel: data.coupon.durationLabel,
-        applicablePlanIds: data.coupon.plans?.map((p: { planId: string }) => p.planId) || [],
+        billingCycle: data.coupon.billingCycle || "BOTH",
+        applicablePlanIds: data.coupon.plans?.map((p: { id?: string; planId?: string }) => p.planId || p.id || "") || [],
       });
     } catch {
       setCouponError("Erro ao validar cupom. Tente novamente.");
     } finally {
       setIsValidatingCoupon(false);
+    }
+  };
+
+  const handleCycleChange = (nextCycle: "MONTHLY" | "YEARLY") => {
+    setCycle(nextCycle);
+    if (
+      appliedCoupon &&
+      appliedCoupon.billingCycle &&
+      appliedCoupon.billingCycle !== "BOTH" &&
+      appliedCoupon.billingCycle !== nextCycle
+    ) {
+      setCouponError(
+        appliedCoupon.billingCycle === "YEARLY"
+          ? `O cupom ${appliedCoupon.code} é exclusivo para o plano Anual. Selecione Anual para utilizá-lo.`
+          : `O cupom ${appliedCoupon.code} é exclusivo para o plano Mensal. Selecione Mensal para utilizá-lo.`
+      );
+    } else {
+      setCouponError(null);
     }
   };
 
@@ -302,13 +323,19 @@ export default function UpgradePage() {
         cycle,
       });
 
+      const isCouponValidForCycle =
+        appliedCoupon &&
+        (!appliedCoupon.billingCycle ||
+          appliedCoupon.billingCycle === "BOTH" ||
+          appliedCoupon.billingCycle === cycle);
+
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           planId: plan.id,
           cycle,
-          couponCode: appliedCoupon?.code || undefined,
+          couponCode: isCouponValidForCycle ? appliedCoupon?.code : undefined,
         }),
       });
 
@@ -343,7 +370,7 @@ export default function UpgradePage() {
 
   if (isLoading) {
     return (
-      <div className="p-6 sm:p-8 max-w-6xl mx-auto space-y-8">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-8">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-12 w-48 mx-auto rounded-xl" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -356,7 +383,7 @@ export default function UpgradePage() {
   }
 
   return (
-    <div className="p-6 sm:p-8 max-w-6xl mx-auto space-y-8">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-8">
       {/* Header com PageHeader */}
       <PageHeader
         title="Planos & Upgrades"
@@ -375,7 +402,7 @@ export default function UpgradePage() {
           <Button
             size="sm"
             variant={cycle === "MONTHLY" ? "secondary" : "ghost"}
-            onClick={() => setCycle("MONTHLY")}
+            onClick={() => handleCycleChange("MONTHLY")}
             className={cycle === "MONTHLY" ? "bg-surface shadow-xs font-bold text-foreground" : "text-muted-foreground"}
           >
             Mensal
@@ -383,7 +410,7 @@ export default function UpgradePage() {
           <Button
             size="sm"
             variant={cycle === "YEARLY" ? "secondary" : "ghost"}
-            onClick={() => setCycle("YEARLY")}
+            onClick={() => handleCycleChange("YEARLY")}
             className={cycle === "YEARLY" ? "bg-surface shadow-xs font-bold text-foreground flex items-center gap-1.5" : "text-muted-foreground flex items-center gap-1.5"}
           >
             Anual
@@ -495,8 +522,14 @@ export default function UpgradePage() {
             const isPro = plan.slug === "pro";
             const features = getPlanFeatureList(plan);
 
+            const isCouponCycleCompatible =
+              !appliedCoupon?.billingCycle ||
+              appliedCoupon.billingCycle === "BOTH" ||
+              appliedCoupon.billingCycle === cycle;
+
             const isCouponApplicable =
               appliedCoupon &&
+              isCouponCycleCompatible &&
               (!appliedCoupon.applicablePlanIds ||
                 appliedCoupon.applicablePlanIds.length === 0 ||
                 appliedCoupon.applicablePlanIds.includes(plan.id));
@@ -598,10 +631,20 @@ export default function UpgradePage() {
                       </div>
                     )}
 
-                    {cycle === "YEARLY" && monthlyPrice > 0 && discountPercent > 0 && (
-                      <p className="text-[11px] text-[#00C2A8] font-semibold">
-                        Economia de {discountPercent}% no faturamento anual
-                      </p>
+                    {cycle === "YEARLY" && monthlyPrice > 0 && (
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-semibold text-foreground/80">
+                          Equivale a{" "}
+                          <span className="text-primary font-bold">
+                            {formatCurrency((promotionalPrice !== null ? promotionalPrice : annualPrice) / 12)}/mês
+                          </span>
+                        </p>
+                        {discountPercent > 0 && (
+                          <p className="text-[11px] text-[#00C2A8] font-semibold">
+                            Economia de {discountPercent}% no faturamento anual
+                          </p>
+                        )}
+                      </div>
                     )}
 
                     {/* Features */}

@@ -202,7 +202,7 @@ export default function SettingsSourcesPage() {
   };
 
   return (
-    <div className="p-6 sm:p-8 max-w-5xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full space-y-6">
       {/* Header com PageHeader */}
       <PageHeader
         title="Configurações de Fontes RSS"
@@ -225,15 +225,15 @@ export default function SettingsSourcesPage() {
 
       {/* Form Add Source */}
       <form onSubmit={handleAddSource}>
-        <Card className="p-6 space-y-4 shadow-xs">
+        <Card className="p-4 sm:p-6 space-y-4 shadow-xs">
           <CardHeader className="p-0 border-b border-border pb-3">
-            <CardTitle className="text-sm font-semibold">
+            <CardTitle className="text-base font-bold">
               Cadastrar Nova Fonte RSS
             </CardTitle>
           </CardHeader>
 
           <CardContent className="p-0 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <FormField label="Nome da Fonte" required>
                 <Input
                   type="text"
@@ -277,8 +277,9 @@ export default function SettingsSourcesPage() {
               <Button
                 type="submit"
                 variant="gradient"
-                size="sm"
+                size="md"
                 isLoading={isAddingSource}
+                className="w-full sm:w-auto"
                 leadingIcon={<Plus className="w-4 h-4" />}
               >
                 Adicionar Fonte
@@ -380,9 +381,9 @@ export default function SettingsSourcesPage() {
                   ) : (
                     /* Display View */
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-heading font-semibold text-foreground">{src.name}</p>
+                          <p className="font-heading text-sm font-semibold text-foreground">{src.name}</p>
                           {src.creditName && (
                             <Badge variant="outline" size="sm">
                               Crédito: {src.creditName}
@@ -394,7 +395,7 @@ export default function SettingsSourcesPage() {
                             </Badge>
                           )}
                         </div>
-                        <p className="font-mono text-[11px] text-muted-foreground truncate">{src.rssUrl}</p>
+                        <p className="font-mono text-xs text-muted-foreground break-all sm:truncate">{src.rssUrl}</p>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">

@@ -789,16 +789,16 @@ export function ManualArticleCreator({
         </Alert>
       )}
 
-      {/* SEÇÃO 1: Nível de Complemento da Matéria (Compacto 2x2 no Mobile, 4 cols no Desktop) */}
+      {/* SEÇÃO 1: Nível de Complemento da Matéria */}
       <Card className="p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-xs border border-border">
         <CardHeader className="p-0 border-b border-border pb-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+              <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-foreground">
                 <Sparkles className="w-4 h-4 text-primary shrink-0" />
                 1. Nível de &ldquo;Completar&rdquo; o Texto
               </CardTitle>
-              <CardDescription className="text-xs mt-0.5">
+              <CardDescription className="text-sm mt-0.5">
                 Escolha o quanto a IA preserva ou expande a transcrição/texto.
               </CardDescription>
             </div>
@@ -809,7 +809,7 @@ export function ManualArticleCreator({
         </CardHeader>
 
         <CardContent className="p-0 space-y-3">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
             {VALID_COMPLETION_LEVELS.map((levelKey) => {
               const def = COMPLETION_LEVEL_DEFINITIONS[levelKey];
               const isSelected = completionLevel === levelKey;
@@ -923,11 +923,11 @@ export function ManualArticleCreator({
       <Card className="p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-xs border border-border">
         <CardHeader className="p-0 border-b border-border pb-3 space-y-4">
           <div>
-            <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+            <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-foreground">
               <FileEdit className="w-4 h-4 text-primary shrink-0" />
               2. Título, Destino e Origem do Conteúdo (Texto, Link ou Áudio)
             </CardTitle>
-            <CardDescription className="text-xs mt-0.5">
+            <CardDescription className="text-sm mt-0.5">
               Defina o título, site e categoria abaixo e em seguida envie texto, link do YouTube/Instagram ou arquivo de áudio MP3.
             </CardDescription>
           </div>
@@ -1444,11 +1444,11 @@ export function ManualArticleCreator({
         <Card className="p-4 sm:p-6 space-y-5 shadow-xs border border-border flex flex-col justify-between">
           <div className="space-y-4">
             <CardHeader className="p-0 border-b border-border pb-3">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+              <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-foreground">
                 <Upload className="w-4 h-4 text-primary shrink-0" />
                 3. Enviar Fotos e Imagens para a Matéria
               </CardTitle>
-              <CardDescription className="text-xs mt-0.5">
+              <CardDescription className="text-sm mt-0.5">
                 Envie fotos do seu celular ou computador (JPG, PNG ou WEBP) para usar como Capa ou no corpo da matéria.
               </CardDescription>
             </CardHeader>
@@ -1602,11 +1602,11 @@ export function ManualArticleCreator({
             <CardHeader className="p-0 border-b border-border pb-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                  <CardTitle className="text-base sm:text-lg font-bold flex items-center gap-2 text-foreground">
                     <ImageIcon className="w-4 h-4 text-purple-500 shrink-0" />
                     4. Criar Fotos através da Matéria (IA)
                   </CardTitle>
-                  <CardDescription className="text-xs mt-0.5">
+                  <CardDescription className="text-sm mt-0.5">
                     Gere automaticamente uma ilustração ou foto exclusiva lendo o contexto da matéria criada.
                   </CardDescription>
                 </div>

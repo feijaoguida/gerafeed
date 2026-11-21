@@ -209,7 +209,7 @@ export default function SettingsImagesPage() {
 
   if (isLoading) {
     return (
-      <div className="p-6 sm:p-8 max-w-4xl mx-auto space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto w-full space-y-6">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-20 w-full rounded-xl" />
         <Skeleton className="h-64 w-full rounded-xl" />
@@ -220,7 +220,7 @@ export default function SettingsImagesPage() {
   const isAnthropic = textAiContext?.provider === "anthropic";
 
   return (
-    <div className="p-6 sm:p-8 max-w-4xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto w-full space-y-6">
       <PageHeader
         title="Estratégia & Geração de Imagens"
         description="Configure como as imagens das matérias coletadas via RSS são tratadas: imagem original, inversão com Sharp ou criação de novas imagens por IA contextualizada."
@@ -279,9 +279,9 @@ export default function SettingsImagesPage() {
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* SEÇÃO 1: Escolha da Estratégia */}
-        <Card className="p-6 space-y-6 shadow-xs border border-border">
+        <Card className="p-4 sm:p-6 space-y-6 shadow-xs border border-border">
           <CardHeader className="p-0 border-b border-border pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <CardTitle className="text-base font-bold flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-primary" />
               1. Seleção da Estratégia de Imagem
             </CardTitle>
@@ -386,13 +386,13 @@ export default function SettingsImagesPage() {
         </Card>
 
         {/* SEÇÃO 2: Estilo Visual da Imagem por IA */}
-        <Card className="p-6 space-y-6 shadow-xs border border-border">
+        <Card className="p-4 sm:p-6 space-y-6 shadow-xs border border-border">
           <CardHeader className="p-0 border-b border-border pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <CardTitle className="text-base font-bold flex items-center gap-2">
               <Palette className="w-4 h-4 text-primary" />
               2. Estilo Visual da Imagem Gerada
             </CardTitle>
-            <p className="font-sans text-xs text-muted-foreground">
+            <p className="font-sans text-xs sm:text-sm text-muted-foreground">
               Escolha a direção artística para as ilustrações criadas por IA quando a estratégia for ativada.
             </p>
           </CardHeader>
@@ -446,7 +446,7 @@ export default function SettingsImagesPage() {
             {/* Campo Customizado */}
             {imageStyle === "CUSTOM" && (
               <div className="p-4 rounded-xl bg-surface-muted/50 border border-border space-y-2">
-                <label className="font-heading text-xs font-semibold text-foreground">
+                <label className="font-heading text-xs sm:text-sm font-semibold text-foreground">
                   Descreva o Estilo Personalizado (em português ou inglês):
                 </label>
                 <input
@@ -454,9 +454,9 @@ export default function SettingsImagesPage() {
                   value={customImageStyle}
                   onChange={(e) => setCustomImageStyle(e.target.value)}
                   placeholder="Ex: cyber-punk editorial neon lighting, minimal vector flat art..."
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-surface text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
+                  className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
                 />
-                <p className="font-sans text-[11px] text-muted-foreground">
+                <p className="font-sans text-xs text-muted-foreground">
                   Estas palavras-chave serão injetadas na instrução visual do prompt gerado para o modelo de imagem.
                 </p>
               </div>
@@ -465,13 +465,13 @@ export default function SettingsImagesPage() {
         </Card>
 
         {/* SEÇÃO 3: Chave de API & Provedor de Imagens */}
-        <Card className="p-6 space-y-6 shadow-xs border border-border">
+        <Card className="p-4 sm:p-6 space-y-6 shadow-xs border border-border">
           <CardHeader className="p-0 border-b border-border pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <CardTitle className="text-base font-bold flex items-center gap-2">
               <Key className="w-4 h-4 text-primary" />
               3. Provedor de Imagens & Herança de Chaves
             </CardTitle>
-            <p className="font-sans text-xs text-muted-foreground">
+            <p className="font-sans text-xs sm:text-sm text-muted-foreground">
               Controle se deseja reaproveitar a chave da LLM de texto configurada ou informar uma chave exclusiva para imagens.
             </p>
           </CardHeader>
@@ -538,13 +538,13 @@ export default function SettingsImagesPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Seletor do Provedor de Imagem */}
                   <div className="space-y-1.5">
-                    <label className="font-heading text-xs font-semibold text-foreground">
+                    <label className="font-heading text-xs sm:text-sm font-semibold text-foreground">
                       Provedor de Imagem
                     </label>
                     <select
                       value={imageProvider}
                       onChange={(e) => setImageProvider(e.target.value as ImageProviderType)}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-primary"
+                      className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:ring-2 focus:ring-primary"
                     >
                       <option value="huggingface">Hugging Face (FLUX.1 Schnell — Gratuito com Token HF)</option>
                       <option value="pollinations">Pollinations.ai (FLUX — Gratuito Sem Chave)</option>
@@ -556,7 +556,7 @@ export default function SettingsImagesPage() {
 
                   {/* Modelo Customizado (Opcional) */}
                   <div className="space-y-1.5">
-                    <label className="font-heading text-xs font-semibold text-foreground">
+                    <label className="font-heading text-xs sm:text-sm font-semibold text-foreground">
                       Modelo Específico (Opcional)
                     </label>
                     <input
@@ -574,7 +574,7 @@ export default function SettingsImagesPage() {
                           ? "imagen-3.0-generate-002"
                           : "black-forest-labs/flux.2-klein-4b"
                       }
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-primary"
+                      className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 </div>
@@ -582,8 +582,8 @@ export default function SettingsImagesPage() {
                 {/* Campo de API Key */}
                 {imageProvider !== "pollinations" && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="font-heading text-xs font-semibold text-foreground">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="font-heading text-xs sm:text-sm font-semibold text-foreground">
                         Chave de API ({imageProvider === "huggingface" ? "Hugging Face (hf_...)" : imageProvider.toUpperCase()})
                       </label>
                       {hasDedicatedKey && (
@@ -597,7 +597,7 @@ export default function SettingsImagesPage() {
                       value={customApiKey}
                       onChange={(e) => setCustomApiKey(e.target.value)}
                       placeholder={hasDedicatedKey ? "••••••••••••••••••••••••" : "Cole sua chave de API aqui..."}
-                      className="w-full px-3 py-2 text-xs rounded-lg border border-border bg-surface text-foreground focus:ring-2 focus:ring-primary"
+                      className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:ring-2 focus:ring-primary"
                     />
                     <p className="font-sans text-[11px] text-muted-foreground flex items-center gap-1">
                       <Info className="w-3.5 h-3.5 shrink-0" />
@@ -616,14 +616,14 @@ export default function SettingsImagesPage() {
         </Card>
 
         {/* SEÇÃO 4: Template do Prompt Base */}
-        <Card className="p-6 space-y-4 shadow-xs border border-border">
-          <CardHeader className="p-0 border-b border-border pb-3 flex flex-row items-center justify-between">
+        <Card className="p-4 sm:p-6 space-y-4 shadow-xs border border-border">
+          <CardHeader className="p-0 border-b border-border pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <CardTitle className="text-base font-bold flex items-center gap-2">
                 <Sliders className="w-4 h-4 text-primary" />
                 4. Engenharia de Prompt da Imagem
               </CardTitle>
-              <p className="font-sans text-xs text-muted-foreground">
+              <p className="font-sans text-xs sm:text-sm text-muted-foreground">
                 Estrutura do prompt enviado aos modelos de imagem contendo variáveis contextuais da notícia.
               </p>
             </div>
@@ -655,16 +655,17 @@ export default function SettingsImagesPage() {
             </div>
           </CardContent>
 
-          <CardFooter className="p-0 pt-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
-            <p className="text-[11px] text-muted-foreground">
+          <CardFooter className="p-0 pt-3 border-t border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">
               A imagem de IA só é gerada se a estratégia estiver definida como <strong>Gerar Nova Imagem IA</strong>.
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleTest}
                 isLoading={isTesting}
+                className="flex-1 sm:flex-initial"
                 leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
               >
                 Testar IA de Imagens
@@ -673,6 +674,7 @@ export default function SettingsImagesPage() {
                 type="submit"
                 variant="gradient"
                 isLoading={isSaving}
+                className="flex-1 sm:flex-initial"
                 leadingIcon={<Save className="w-4 h-4" />}
               >
                 Salvar Configurações de Imagem

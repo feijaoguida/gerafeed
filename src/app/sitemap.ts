@@ -5,6 +5,7 @@ import { getPublishedBlogPosts } from "@/lib/blog";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const landingPages = [
     "",
+    "/demonstracao",
     "/como-funciona",
     "/automacao-wordpress",
     "/rss-para-wordpress",

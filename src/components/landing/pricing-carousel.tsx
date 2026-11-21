@@ -10,8 +10,22 @@ interface PricingCarouselProps {
   plans: PublicPlan[];
 }
 
+function calculateAnnualPrice(monthly: number, discountPercent: number): number {
+  if (monthly <= 0) return 0;
+  return Math.round(monthly * 12 * (1 - discountPercent / 100) * 100) / 100;
+}
+
+function formatPlanPrice(amount: number): string {
+  if (amount <= 0) return "R$ 0";
+  return `R$ ${amount.toLocaleString("pt-BR", {
+    minimumFractionDigits: amount % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export function PricingCarousel({ plans }: PricingCarouselProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [cycle, setCycle] = useState<"MONTHLY" | "YEARLY">("MONTHLY");
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(plans.length > 3);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -76,8 +90,58 @@ export function PricingCarousel({ plans }: PricingCarouselProps) {
     return null;
   }
 
+  const maxAnnualDiscount = plans.reduce(
+    (max, p) => Math.max(max, Number(p.annualDiscountPercent || 0)),
+    0
+  );
+
   return (
     <div className="relative w-full max-w-6xl mx-auto">
+      {/* Abas de Seleção de Ciclo: Mensal / Anual */}
+      <div className="flex justify-center mb-8">
+        <div
+          role="tablist"
+          aria-label="Ciclo de pagamento"
+          className="inline-flex items-center gap-1 p-1.5 bg-surface rounded-2xl border border-border shadow-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cycle === "MONTHLY"}
+            onClick={() => setCycle("MONTHLY")}
+            className={`px-5 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+              cycle === "MONTHLY"
+                ? "bg-primary text-white shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Mensal
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={cycle === "YEARLY"}
+            onClick={() => setCycle("YEARLY")}
+            className={`px-5 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              cycle === "YEARLY"
+                ? "bg-primary text-white shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span>Anual</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                cycle === "YEARLY"
+                  ? "bg-white/20 text-white"
+                  : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+              }`}
+            >
+              {maxAnnualDiscount > 0 ? `Até ${maxAnnualDiscount}% OFF` : "Economia"}
+            </span>
+          </button>
+        </div>
+      </div>
+
       {/* Botões de navegação superiores / laterais */}
       <div className="flex items-center justify-between mb-6 px-1">
         <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
@@ -117,12 +181,13 @@ export function PricingCarousel({ plans }: PricingCarouselProps) {
         >
           {plans.map((plan) => {
             const isFree = plan.monthlyPrice === 0;
-            const formattedPrice = isFree
-              ? "R$ 0"
-              : `R$ ${plan.monthlyPrice.toLocaleString("pt-BR", {
-                  minimumFractionDigits: plan.monthlyPrice % 1 === 0 ? 0 : 2,
-                  maximumFractionDigits: 2,
-                })}`;
+            const discountPercent = Number(plan.annualDiscountPercent || 0);
+            const annualPrice = calculateAnnualPrice(plan.monthlyPrice, discountPercent);
+            const monthlyEquivalent = annualPrice / 12;
+            const isYearlyPaid = cycle === "YEARLY" && !isFree;
+            const displayPrice = isYearlyPaid ? annualPrice : plan.monthlyPrice;
+            const formattedPrice = formatPlanPrice(displayPrice);
+            const periodLabel = isYearlyPaid ? "/ano" : "/mês";
 
             return (
               <div
@@ -156,11 +221,28 @@ export function PricingCarousel({ plans }: PricingCarouselProps) {
                     {plan.description || "Plano ideal para automatizar sua produção de conteúdo."}
                   </p>
 
-                  <div className="mt-6 flex items-baseline gap-1">
-                    <span className="font-heading text-4xl font-black text-foreground">
-                      {formattedPrice}
-                    </span>
-                    <span className="text-muted-foreground text-sm">/mês</span>
+                  <div className="mt-6 space-y-1">
+                    <div className="flex items-baseline gap-1">
+                      <span className="font-heading text-4xl font-black text-foreground">
+                        {formattedPrice}
+                      </span>
+                      <span className="text-muted-foreground text-sm">{periodLabel}</span>
+                    </div>
+                    {isYearlyPaid && (
+                      <div className="space-y-0.5 pt-0.5">
+                        <p className="text-sm font-semibold text-foreground/80">
+                          Equivale a{" "}
+                          <span className="text-primary font-bold">
+                            R$ {monthlyEquivalent.toFixed(2).replace(".", ",")}/mês
+                          </span>
+                        </p>
+                        {discountPercent > 0 && (
+                          <p className="text-xs font-semibold text-[#00C2A8]">
+                            Economia de {discountPercent}% no faturamento anual
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <ul className="mt-8 space-y-4 text-sm text-foreground/90">
@@ -224,9 +306,10 @@ export function PricingCarousel({ plans }: PricingCarouselProps) {
                 </div>
 
                 {(() => {
+                  const cycleParam = cycle === "YEARLY" ? "yearly" : "monthly";
                   const registerHref = isFree
                     ? "/register?plan=free"
-                    : `/register?plan=${encodeURIComponent(plan.slug)}&cycle=monthly`;
+                    : `/register?plan=${encodeURIComponent(plan.slug)}&cycle=${cycleParam}`;
 
                   return (
                     <Link

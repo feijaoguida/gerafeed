@@ -4,7 +4,7 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer",
+  "inline-flex items-center justify-center gap-2 max-w-full text-center leading-tight font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer",
   {
     variants: {
       variant: {
@@ -24,10 +24,10 @@ export const buttonVariants = cva(
           "text-primary underline-offset-4 hover:underline !p-0 !h-auto !bg-transparent",
       },
       size: {
-        sm: "h-8 px-3 text-xs rounded-md",
-        md: "h-10 px-4 py-2 text-sm rounded-lg",
-        lg: "h-12 px-6 text-base rounded-xl font-medium",
-        icon: "h-9 w-9 p-0 rounded-lg shrink-0",
+        sm: "min-h-9 px-3.5 py-2 text-xs sm:text-sm rounded-lg",
+        md: "min-h-11 px-4 py-2.5 text-sm rounded-xl",
+        lg: "min-h-12 px-5 sm:px-6 py-3 text-sm sm:text-base rounded-xl font-semibold",
+        icon: "h-10 w-10 p-0 rounded-lg shrink-0",
       },
     },
     defaultVariants: {

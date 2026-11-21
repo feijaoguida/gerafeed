@@ -297,7 +297,7 @@ export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps)
       )}
 
       {/* Plans Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {plans.map((plan) => {
           const planMonthly = plan.monthlyPrice !== undefined ? Number(plan.monthlyPrice) : plan.price;
           const planDiscount = plan.annualDiscountPercent !== undefined ? Number(plan.annualDiscountPercent) : 0;
@@ -307,12 +307,12 @@ export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps)
           return (
             <Card
               key={plan.id}
-              className={`p-6 flex flex-col justify-between space-y-6 shadow-xs transition-all ${
+              className={`min-w-0 overflow-hidden p-6 flex flex-col justify-between space-y-6 shadow-xs transition-all ${
                 plan.highlight ? "border-2 border-primary shadow-lg ring-1 ring-primary/20" : ""
               }`}
             >
               <div className="space-y-4">
-                <CardHeader className="p-0 flex flex-row items-center justify-between">
+                <CardHeader className="p-0 flex flex-row flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-mono uppercase tracking-wider text-primary font-bold">
                     {plan.slug}
                   </span>

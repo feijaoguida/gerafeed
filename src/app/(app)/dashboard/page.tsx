@@ -91,10 +91,10 @@ export default function DashboardPage() {
 
   if (isLoading && !stats) {
     return (
-      <div className="p-6 md:p-8 max-w-7xl mx-auto w-full space-y-8">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
         <div className="space-y-2">
           <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-4 w-96" />
+          <Skeleton className="h-4 w-96 max-w-full" />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[...Array(4)].map((_, i) => (
@@ -113,7 +113,7 @@ export default function DashboardPage() {
   const hasAffiliateModule = planUsage?.planSlug !== "free";
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto w-full space-y-8">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
       {/* Header & Quick Navigation com PageHeader */}
       <PageHeader
         title="Visão Geral & Indicadores"
@@ -457,46 +457,46 @@ export default function DashboardPage() {
       {/* Feature Modules Quick Action Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Affiliate Content Card */}
-        <Card className="p-6 bg-gradient-to-br from-primary/5 via-surface to-purple-500/5 border-border space-y-3">
-          <div className="flex items-center gap-2 text-primary font-semibold text-sm">
+        <Card className="p-5 sm:p-6 bg-gradient-to-br from-primary/5 via-surface to-purple-500/5 border-border space-y-3">
+          <div className="flex items-center gap-2 text-primary font-semibold text-base">
             <Sparkles className="w-4 h-4" />
             Motor de Conteúdo Afiliado
           </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
+          <p className="text-sm text-muted-foreground leading-relaxed">
             Gere reviews completos, tabelas comparativas e guias de compra estruturados com grounding inteligente no catálogo de produtos importados.
           </p>
-          <div className="flex items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <Link
               href="/affiliates/products"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
-              Explorar Catálogo <ArrowRight className="w-3 h-3" />
+              Explorar Catálogo <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <span className="text-border">•</span>
             <Link
               href="/affiliates/import"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
-              Importar Mercado Livre <ArrowRight className="w-3 h-3" />
+              Importar Mercado Livre <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </Card>
 
         {/* Publishing Center Preparation Card */}
-        <Card className="p-6 bg-gradient-to-br from-purple-500/5 via-surface to-teal-500/5 border-border space-y-3">
-          <div className="flex items-center gap-2 text-[#7C3AED] dark:text-purple-400 font-semibold text-sm">
+        <Card className="p-5 sm:p-6 bg-gradient-to-br from-purple-500/5 via-surface to-teal-500/5 border-border space-y-3">
+          <div className="flex items-center gap-2 text-[#7C3AED] dark:text-purple-400 font-semibold text-base">
             <Layers className="w-4 h-4" />
             Central de Publicação
           </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
+          <p className="text-sm text-muted-foreground leading-relaxed">
             Área unificada para publicação de notícias RSS e conteúdo comercial de afiliados, com inserção automática de produtos e categorização inteligente.
           </p>
           <div className="flex items-center gap-3 pt-2">
             <Link
               href="/articles"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7C3AED] dark:text-purple-400 hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#7C3AED] dark:text-purple-400 hover:underline"
             >
-              Acessar Fila de Artigos <ArrowRight className="w-3 h-3" />
+              Acessar Fila de Artigos <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </Card>

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/superadmin";
 import { CouponService } from "@/lib/coupons";
+import { calculateAnnualPlanPrice } from "@/lib/pricing";
 import { logSystemError } from "@/lib/errors/service";
-import type { CouponDiscountType, CouponCustomerType } from "@prisma/client";
+import type { CouponDiscountType, CouponCustomerType, CouponBillingCycle } from "@prisma/client";
 
 export async function GET() {
   try {
@@ -21,6 +22,7 @@ export async function GET() {
                   name: true,
                   slug: true,
                   monthlyPrice: true,
+                  annualDiscountPercent: true,
                   periodicity: true,
                 },
               },
@@ -39,6 +41,7 @@ export async function GET() {
           name: true,
           slug: true,
           monthlyPrice: true,
+          annualDiscountPercent: true,
           periodicity: true,
         },
       }),
@@ -78,6 +81,7 @@ export async function POST(request: Request) {
       discountValue,
       durationMonths,
       customerType,
+      billingCycle,
       planIds,
       validUntil,
       maxUses,
@@ -145,11 +149,16 @@ export async function POST(request: Request) {
       );
     }
 
-    // 6. Tipo de cliente
+    // 6. Tipo de cliente e Ciclo de cobrança
     const validCustomerTypes: CouponCustomerType[] = ["NEW", "BASE", "BOTH"];
     const resolvedCustomerType: CouponCustomerType = validCustomerTypes.includes(customerType)
       ? customerType
       : "NEW";
+
+    const validBillingCycles: CouponBillingCycle[] = ["MONTHLY", "YEARLY", "BOTH"];
+    const resolvedBillingCycle: CouponBillingCycle = validBillingCycles.includes(billingCycle)
+      ? billingCycle
+      : "BOTH";
 
     // 7. Validação de sanidade financeira contra os planos selecionados
     const targetPlans = await prisma.plan.findMany({
@@ -162,7 +171,13 @@ export async function POST(request: Request) {
 
     for (const plan of targetPlans) {
       try {
-        CouponService.calculateCouponPricing(plan.monthlyPrice, discountType, numDiscountValue);
+        if (resolvedBillingCycle === "MONTHLY" || resolvedBillingCycle === "BOTH") {
+          CouponService.calculateCouponPricing(plan.monthlyPrice, discountType, numDiscountValue);
+        }
+        if (resolvedBillingCycle === "YEARLY" || resolvedBillingCycle === "BOTH") {
+          const annualPrice = calculateAnnualPlanPrice(plan.monthlyPrice, plan.annualDiscountPercent);
+          CouponService.calculateCouponPricing(annualPrice, discountType, numDiscountValue);
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Erro no cálculo de precificação.";
         return NextResponse.json(
@@ -188,6 +203,7 @@ export async function POST(request: Request) {
         discountValue: CouponService.toDecimal(numDiscountValue),
         durationMonths: parsedDuration,
         customerType: resolvedCustomerType,
+        billingCycle: resolvedBillingCycle,
         validUntil: parsedValidUntil,
         maxUses: parsedMaxUses,
         maxUsesPerWorkspace: parsedMaxUsesPerWorkspace,
@@ -202,7 +218,7 @@ export async function POST(request: Request) {
         plans: {
           include: {
             plan: {
-              select: { id: true, name: true, slug: true, monthlyPrice: true },
+              select: { id: true, name: true, slug: true, monthlyPrice: true, annualDiscountPercent: true },
             },
           },
         },

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/superadmin";
 import { CouponService } from "@/lib/coupons";
+import { calculateAnnualPlanPrice } from "@/lib/pricing";
 import { logSystemError } from "@/lib/errors/service";
-import type { CouponDiscountType, CouponCustomerType } from "@prisma/client";
+import type { CouponDiscountType, CouponCustomerType, CouponBillingCycle } from "@prisma/client";
 
 export async function GET(
   _request: Request,
@@ -73,6 +74,7 @@ export async function PATCH(
       discountValue?: ReturnType<typeof CouponService.toDecimal>;
       durationMonths?: number;
       customerType?: CouponCustomerType;
+      billingCycle?: CouponBillingCycle;
       validUntil?: Date | null;
       maxUses?: number | null;
       maxUsesPerWorkspace?: number;
@@ -119,11 +121,56 @@ export async function PATCH(
       }
     }
 
+    if (body.billingCycle !== undefined) {
+      const validCycles: CouponBillingCycle[] = ["MONTHLY", "YEARLY", "BOTH"];
+      if (validCycles.includes(body.billingCycle)) {
+        updateData.billingCycle = body.billingCycle;
+      }
+    }
+
     if (body.discountType !== undefined && body.discountValue !== undefined) {
       const numVal = typeof body.discountValue === "string" ? parseFloat(body.discountValue) : Number(body.discountValue);
       if (numVal > 0) {
         updateData.discountType = body.discountType;
         updateData.discountValue = CouponService.toDecimal(numVal);
+      }
+    }
+
+    // Validação de sanidade financeira caso tipo/valor/ciclo/planos tenham mudado
+    if (
+      body.discountType !== undefined ||
+      body.discountValue !== undefined ||
+      body.billingCycle !== undefined ||
+      (Array.isArray(body.planIds) && body.planIds.length > 0)
+    ) {
+      const effectiveCycle = updateData.billingCycle ?? existingCoupon.billingCycle;
+      const effectiveDiscountType = updateData.discountType ?? existingCoupon.discountType;
+      const effectiveDiscountValue = updateData.discountValue ?? existingCoupon.discountValue;
+      const effectivePlanIds =
+        Array.isArray(body.planIds) && body.planIds.length > 0
+          ? body.planIds
+          : existingCoupon.plans.map((p) => p.planId);
+
+      const targetPlans = await prisma.plan.findMany({
+        where: { id: { in: effectivePlanIds } },
+      });
+
+      for (const plan of targetPlans) {
+        try {
+          if (effectiveCycle === "MONTHLY" || effectiveCycle === "BOTH") {
+            CouponService.calculateCouponPricing(plan.monthlyPrice, effectiveDiscountType, effectiveDiscountValue);
+          }
+          if (effectiveCycle === "YEARLY" || effectiveCycle === "BOTH") {
+            const annualPrice = calculateAnnualPlanPrice(plan.monthlyPrice, plan.annualDiscountPercent);
+            CouponService.calculateCouponPricing(annualPrice, effectiveDiscountType, effectiveDiscountValue);
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Erro no cálculo de precificação.";
+          return NextResponse.json(
+            { error: `Inconsistência para o plano "${plan.name}": ${msg}` },
+            { status: 400 }
+          );
+        }
       }
     }
 

@@ -7,7 +7,7 @@ export const metadata = {
 
 export default function AffiliatePromptsPage() {
   return (
-    <div className="container mx-auto py-8 px-4 max-w-7xl">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
       <PromptTemplateManager />
     </div>
   );

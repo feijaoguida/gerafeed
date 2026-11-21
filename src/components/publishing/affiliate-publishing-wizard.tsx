@@ -249,27 +249,27 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 w-full min-w-0">
       {/* Breadcrumb & Header */}
-      <div className="border-b border-slate-200 dark:border-zinc-800 pb-5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 mb-1">
+      <div className="border-b border-border/80 pb-5">
+        <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-primary mb-1.5">
           <Link href="/publishing" className="hover:underline flex items-center gap-1">
             <Layers className="w-3.5 h-3.5" /> Central de Publicação
           </Link>
           <span>/</span>
           <span>Conteúdo de Afiliados</span>
         </div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-          <ShoppingBag className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
+        <h1 className="font-heading text-2xl sm:text-3xl font-bold text-foreground tracking-tight flex items-center gap-2.5 flex-wrap">
+          <ShoppingBag className="w-6 h-6 text-primary shrink-0" />
           Assistente de Conteúdo Comercial de Afiliados
         </h1>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+        <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
           Produza reviews, comparações e guias ancorados na base de produtos importados para publicação direta no WordPress.
         </p>
       </div>
 
       {/* Steps Progress Indicator */}
-      <div className="flex items-center justify-between max-w-2xl mx-auto px-4">
+      <div className="flex items-center justify-between max-w-2xl mx-auto px-2 sm:px-4">
         {[
           { num: 1, label: "Formato" },
           { num: 2, label: "Produtos" },
@@ -278,7 +278,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
         ].map((s, idx) => (
           <div key={s.num} className="flex items-center gap-2">
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+              className={`w-9 h-9 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold transition-colors shrink-0 ${
                 step === s.num
                   ? "bg-indigo-600 text-white ring-4 ring-indigo-100 dark:ring-indigo-950"
                   : step > s.num
@@ -289,7 +289,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
               {step > s.num ? <CheckCircle2 className="w-4 h-4" /> : s.num}
             </div>
             <span
-              className={`text-xs font-medium hidden sm:inline ${
+              className={`text-xs sm:text-sm font-medium hidden sm:inline ${
                 step === s.num
                   ? "text-indigo-600 dark:text-indigo-400 font-bold"
                   : "text-slate-500 dark:text-zinc-400"
@@ -298,14 +298,14 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
               {s.label}
             </span>
             {idx < 3 && (
-              <div className="w-8 sm:w-12 h-0.5 bg-slate-200 dark:bg-zinc-800 mx-1 sm:mx-2" />
+              <div className="w-6 sm:w-12 h-0.5 bg-slate-200 dark:bg-zinc-800 mx-1 sm:mx-2" />
             )}
           </div>
         ))}
       </div>
 
       {errorMessage && (
-        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 rounded-xl text-xs flex items-center gap-2">
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 rounded-xl text-sm flex items-center gap-2.5">
           <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
           <span>{errorMessage}</span>
         </div>
@@ -314,11 +314,11 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
       {/* Step 1: Template Selection */}
       {step === 1 && (
         <div className="space-y-6 max-w-4xl mx-auto">
-          <div className="text-center space-y-1">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+          <div className="text-center space-y-1.5">
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
               Passo 1: Escolha o formato do conteúdo
             </h2>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
               Cada modelo orienta a IA com diretrizes específicas de persuasão e regras de ancoragem de produtos.
             </p>
           </div>
@@ -347,17 +347,17 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <div className="p-2 bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-lg">
+                    <div className="p-2.5 bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 rounded-lg">
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 rounded-full">
+                    <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 rounded-full">
                       {badgeText}
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white mt-3">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white mt-3.5">
                     {tmpl.title}
                   </h3>
-                  <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                  <p className="text-sm text-slate-500 dark:text-zinc-400 mt-1.5 leading-relaxed">
                     {tmpl.description}
                   </p>
                 </div>
@@ -368,7 +368,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
           <div className="flex justify-end pt-4">
             <button
               onClick={() => setStep(2)}
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors cursor-pointer"
             >
               Avançar para Produtos
               <ArrowRight className="w-4 h-4" />
@@ -382,19 +382,19 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
         <div className="space-y-6 max-w-4xl mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
                 Passo 2: Selecione os produtos do catálogo
               </h2>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
+              <p className="text-sm text-slate-500 dark:text-zinc-400">
                 Formato: <strong>{activeTemplateConfig.title}</strong> ({selectedProductIds.length} de {activeTemplateConfig.minProducts === activeTemplateConfig.maxProducts ? activeTemplateConfig.minProducts : `${activeTemplateConfig.minProducts} a ${activeTemplateConfig.maxProducts}`} selecionados)
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto">
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="text-xs px-3 py-2 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg text-slate-800 dark:text-zinc-200"
+                className="w-full sm:w-auto h-11 text-sm px-3.5 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
               >
                 <option value="">{activeTemplateConfig.requiresCategory ? "Selecione uma Categoria *" : "Todas as Categorias"}</option>
                 {categories.map((c) => (
@@ -408,13 +408,13 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
 
           {/* Search Box */}
           <div className="relative">
-            <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="Buscar produtos por nome ou marca..."
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
-              className="w-full text-xs pl-10 pr-4 py-2.5 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
+              className="w-full h-11 text-base sm:text-sm pl-10 pr-4 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
             />
           </div>
 
@@ -422,7 +422,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
           {filteredProducts.length === 0 ? (
             <div className="p-8 text-center bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-800 space-y-2">
               <Tag className="w-8 h-8 text-slate-300 dark:text-zinc-600 mx-auto" />
-              <p className="text-xs text-slate-500 dark:text-zinc-400">
+              <p className="text-sm text-slate-500 dark:text-zinc-400">
                 Nenhum produto encontrado. Importe novos itens no menu de Afiliados.
               </p>
             </div>
@@ -447,16 +447,16 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
                       type="checkbox"
                       checked={isSelected}
                       onChange={() => {}}
-                      className="mt-1 rounded text-indigo-600 focus:ring-indigo-500 shrink-0"
+                      className="mt-1 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 shrink-0"
                     />
                     <div className="space-y-1 min-w-0 flex-1">
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white line-clamp-2">
                         {p.name}
                       </h4>
-                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-bold">
+                      <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">
                         {priceFormatted}
                       </p>
-                      <p className="text-[10px] text-slate-400">
+                      <p className="text-xs text-slate-400">
                         {p.brand || p.category?.name || "Mercado Livre"}
                       </p>
                     </div>
@@ -466,10 +466,10 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4">
             <button
               onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               Voltar
@@ -491,7 +491,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
                 selectedProductIds.length < activeTemplateConfig.minProducts ||
                 (activeTemplateConfig.requiresCategory && !selectedCategory)
               }
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-colors disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
             >
               Avançar para SEO & Detalhes
               <ArrowRight className="w-4 h-4" />
@@ -503,26 +503,26 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
       {/* Step 3: SEO & Details */}
       {step === 3 && (
         <div className="space-y-6 max-w-2xl mx-auto">
-          <div className="text-center space-y-1">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+          <div className="text-center space-y-1.5">
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
               Passo 3: Palavra-chave foco e instruções editoriais
             </h2>
-            <p className="text-xs text-slate-500 dark:text-zinc-400">
+            <p className="text-sm text-slate-500 dark:text-zinc-400">
               Personalize o direcionamento de busca e diretrizes adicionais para o motor de IA.
             </p>
           </div>
 
-          <div className="bg-white dark:bg-zinc-900 p-6 rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
+          <div className="bg-white dark:bg-zinc-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
             {/* WordPress Site & Category Destination Selection */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-slate-100 dark:border-zinc-800">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
                   Site WordPress de Destino
                 </label>
                 <select
                   value={selectedWpSiteId}
                   onChange={(e) => setSelectedWpSiteId(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg text-slate-800 dark:text-zinc-200"
+                  className="w-full h-11 text-base sm:text-sm px-3.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
                 >
                   <option value="">Configuração Padrão do Workspace</option>
                   {wpSites.map((site) => (
@@ -534,13 +534,13 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
                   Categoria do Post no WordPress *
                 </label>
                 <select
                   value={selectedWpCategoryId}
                   onChange={(e) => setSelectedWpCategoryId(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg text-slate-800 dark:text-zinc-200"
+                  className="w-full h-11 text-base sm:text-sm px-3.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
                 >
                   <option value="">Selecione a Categoria do WordPress *</option>
                   {wpCategories.map((cat) => (
@@ -553,7 +553,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+              <label className="block text-sm font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
                 Palavra-Chave Foco (SEO)
               </label>
               <input
@@ -561,13 +561,13 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
                 placeholder="Ex: melhor robo aspirador 2026, sony wh-1000xm5 review"
                 value={focusKeyword}
                 onChange={(e) => setFocusKeyword(e.target.value)}
-                className="w-full text-xs px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg text-slate-800 dark:text-zinc-200"
+                className="w-full h-11 text-base sm:text-sm px-3.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
               />
             </div>
 
             {activeTemplateConfig.allowsCustomTitle && (
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+                <label className="block text-sm font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
                   Título Personalizado (Opcional)
                 </label>
                 <input
@@ -575,13 +575,13 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
                   placeholder="Deixe em branco para título gerado pela IA ou informe um título personalizado"
                   value={titleOverride}
                   onChange={(e) => setTitleOverride(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg text-slate-800 dark:text-zinc-200"
+                  className="w-full h-11 text-base sm:text-sm px-3.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
                 />
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
+              <label className="block text-sm font-semibold text-slate-700 dark:text-zinc-300 mb-1.5">
                 Instruções Editoriais Personalizadas (Opcional)
               </label>
               <textarea
@@ -589,15 +589,15 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
                 placeholder="Ex: Foque no custo-benefício para apartamentos pequenos, destaque o recurso de mop..."
                 value={customInstructions}
                 onChange={(e) => setCustomInstructions(e.target.value)}
-                className="w-full text-xs px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg text-slate-800 dark:text-zinc-200"
+                className="w-full text-base sm:text-sm px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-slate-800 dark:text-zinc-200"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4">
             <button
               onClick={() => setStep(2)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 text-sm font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
               Voltar
@@ -606,7 +606,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
             <button
               onClick={handleGenerate}
               disabled={isGenerating}
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition-colors disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 min-h-11 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isGenerating ? (
                 <>
@@ -627,15 +627,15 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
       {/* Step 4: Completion & Review */}
       {step === 4 && (
         <div className="space-y-6 max-w-2xl mx-auto text-center">
-          <div className="p-8 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl space-y-4">
+          <div className="p-6 sm:p-8 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-2xl space-y-4">
             <div className="w-12 h-12 bg-emerald-500 text-white rounded-full flex items-center justify-center mx-auto shadow-md">
               <CheckCircle2 className="w-7 h-7" />
             </div>
-            <div className="space-y-1">
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            <div className="space-y-1.5">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
                 Artigo de Afiliado Gerado com Sucesso!
               </h2>
-              <p className="text-xs text-slate-600 dark:text-zinc-300">
+              <p className="text-sm text-slate-600 dark:text-zinc-300">
                 {generatedTitle}
               </p>
             </div>
@@ -657,7 +657,7 @@ export function AffiliatePublishingWizard({ initialProduct, initialError = "" }:
                 setSelectedProductIds([]);
                 setGeneratedArticleId(null);
               }}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-semibold rounded-xl transition-colors border border-slate-200 dark:border-zinc-700"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-sm font-semibold rounded-xl transition-colors border border-slate-200 dark:border-zinc-700 cursor-pointer"
             >
               Criar Outro Artigo
             </button>

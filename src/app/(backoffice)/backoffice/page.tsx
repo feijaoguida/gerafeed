@@ -29,7 +29,7 @@ export default async function BackofficePage() {
   ]);
 
   return (
-    <div className="p-6 sm:p-8 max-w-7xl mx-auto space-y-8">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-8">
       {/* Header com PageHeader */}
       <PageHeader
         title="Backoffice Superadmin"
@@ -71,7 +71,7 @@ export default async function BackofficePage() {
       </div>
 
       {/* Quick Navigation Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         <Card className="p-6 space-y-4 shadow-xs hover:border-primary/40 transition-colors flex flex-col justify-between">
           <div className="space-y-2">
             <div className="flex items-center gap-2">
@@ -131,14 +131,14 @@ export default async function BackofficePage() {
       </div>
 
       {/* Security Banner */}
-      <Card className="p-4 bg-surface-muted/40 border-border flex items-center justify-between shadow-xs">
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+      <Card className="p-4 bg-surface-muted/40 border-border flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3 text-xs text-muted-foreground min-w-0 flex-1">
           <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
           <span>
             Ambiente administrativo restrito e auditado. Todas as ações manuais ficam registradas para conformidade.
           </span>
         </div>
-        <Badge variant="outline" size="sm">
+        <Badge variant="outline" size="sm" className="shrink-0">
           Auditoria Ativa
         </Badge>
       </Card>

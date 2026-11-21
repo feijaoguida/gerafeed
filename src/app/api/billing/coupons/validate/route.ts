@@ -74,10 +74,14 @@ export async function POST(request: Request) {
     }
 
     // 2. Valida com CouponService
+    const resolvedCycle: "MONTHLY" | "YEARLY" =
+      String(cycle || "").toUpperCase() === "YEARLY" ? "YEARLY" : "MONTHLY";
+
     const validation = await CouponService.validateCouponForTarget({
       code: cleanCode,
       planId: targetPlan?.id,
       planSlug: targetPlan?.slug,
+      billingCycle: resolvedCycle,
       customerTypeContext: resolvedContext,
       workspaceId,
       userId,
@@ -102,10 +106,19 @@ export async function POST(request: Request) {
     const disc = pricing ? Number(pricing.discountedAmount) : 0;
     const savings = pricing ? Number(pricing.discountSaved) : 0;
 
-    const durationLabel = CouponService.formatDurationLabel(coupon.durationMonths);
+    const durationLabel = CouponService.formatDurationLabel(coupon.durationMonths, resolvedCycle);
 
     let summaryText = "";
-    if (coupon.durationMonths === 0) {
+    if (resolvedCycle === "YEARLY") {
+      const monthlyEq = (disc / 12).toFixed(2).replace(".", ",");
+      if (coupon.durationMonths === 0) {
+        summaryText = `R$ ${disc.toFixed(2)}/ano (equivale a R$ ${monthlyEq}/mês) permanente — economia de R$ ${savings.toFixed(2)}/ano`;
+      } else if (coupon.durationMonths === 1) {
+        summaryText = `R$ ${disc.toFixed(2)} no 1º ano (equivale a R$ ${monthlyEq}/mês; depois R$ ${orig.toFixed(2)}/ano)`;
+      } else {
+        summaryText = `R$ ${disc.toFixed(2)}/ano nos ${coupon.durationMonths} primeiros anos (equivale a R$ ${monthlyEq}/mês; depois R$ ${orig.toFixed(2)}/ano)`;
+      }
+    } else if (coupon.durationMonths === 0) {
       summaryText = `R$ ${disc.toFixed(2)}/mês permanente (economia de R$ ${savings.toFixed(2)}/mês)`;
     } else if (coupon.durationMonths === 1) {
       summaryText = `R$ ${disc.toFixed(2)} no primeiro mês (depois R$ ${orig.toFixed(2)}/mês)`;
@@ -125,8 +138,10 @@ export async function POST(request: Request) {
         durationMonths: coupon.durationMonths,
         durationLabel,
         customerType: coupon.customerType,
+        billingCycle: coupon.billingCycle,
         plans: coupon.plans.map((cp) => ({
           id: cp.plan.id,
+          planId: cp.plan.id,
           name: cp.plan.name,
           slug: cp.plan.slug,
         })),
@@ -139,7 +154,7 @@ export async function POST(request: Request) {
             originalAmount: orig,
             discountedAmount: disc,
             savingsPerCycle: savings,
-            cycle: cycle || "MONTHLY",
+            cycle: resolvedCycle,
             summaryText,
           }
         : null,

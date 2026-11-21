@@ -496,7 +496,7 @@ export default function SettingsWordPressPage() {
 
   if (isLoading && sites.length === 0) {
     return (
-      <div className="p-6 sm:p-8 max-w-5xl mx-auto space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full space-y-6">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-20 w-full rounded-xl" />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -508,7 +508,7 @@ export default function SettingsWordPressPage() {
   }
 
   return (
-    <div className="p-6 sm:p-8 max-w-5xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full space-y-6">
       {/* Header com PageHeader */}
       <PageHeader
         title="Destinos WordPress (Multi-Site)"
@@ -732,19 +732,19 @@ export default function SettingsWordPressPage() {
                   className="p-5 shadow-xs hover:border-primary/40 transition-colors flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
                         <span
-                          className={`w-2.5 h-2.5 rounded-full ${site.active ? "bg-[#00C2A8]" : "bg-muted-foreground/40"}`}
+                          className={`shrink-0 w-2.5 h-2.5 rounded-full ${site.active ? "bg-[#00C2A8]" : "bg-muted-foreground/40"}`}
                         />
-                        <h3 className="font-heading text-sm font-bold text-foreground">{site.name}</h3>
+                        <h3 className="font-heading text-sm font-bold text-foreground break-words">{site.name}</h3>
                         {site.isDefault && (
                           <Badge variant="purple" size="sm">
                             Padrão
                           </Badge>
                         )}
                       </div>
-                      <Badge variant={site.active ? "success" : "secondary"} size="sm">
+                      <Badge variant={site.active ? "success" : "secondary"} size="sm" className="shrink-0">
                         {site.active ? "Ativo" : "Inativo"}
                       </Badge>
                     </div>
@@ -753,10 +753,10 @@ export default function SettingsWordPressPage() {
                       href={site.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="text-xs text-primary hover:underline flex items-center gap-1 font-medium"
+                      className="text-xs sm:text-sm text-primary hover:underline flex items-center gap-1 font-medium break-all"
                     >
                       {site.url}
-                      <ExternalLink className="w-3 h-3" />
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     </a>
 
                     <div className="flex flex-wrap items-center gap-3 pt-2 text-[11px] text-muted-foreground">

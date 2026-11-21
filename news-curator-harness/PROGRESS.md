@@ -1,13 +1,39 @@
 # PROGRESS.md
 
 ## Current Phase
-Phase 42. Transcrição de Links do YouTube e Instagram, Envio/Gravação de Áudio MP3 e UX Mobile-First na Criação de Matérias (Concluída)
+Phase 43. Seleção Mensal/Anual na Landing Page e Cupons de Desconto por Ciclo de Cobrança (`MONTHLY` / `YEARLY` / `BOTH`) (Concluída)
 
 ## Current Task
-Nenhuma (`Phase 42` Tasks `309`–`313` concluídas)
+Nenhuma (`Phase 43` Tasks `314`–`317` concluídas)
 
 ## Status
-DONE — Phase 42 concluída integralmente. Criação de matérias a partir de YouTube, Instagram, upload de áudio (`.mp3`, `.m4a`, `.ogg`, `.wav`, `.webm`) e gravação pelo microfone com UI 100% responsiva Mobile-First operacional, testada e com build de produção aprovado.
+DONE — Phase 43 concluída integralmente. Vitrine de planos da landing page (`PricingCarousel`) com abas **Mensal / Anual** exibindo valor anual + equivalente mensal abaixo (alinhado com `/settings/billing/upgrade`) e suporte completo a cupons restritos por ciclo de cobrança (`MONTHLY`, `YEARLY` ou `BOTH`) no Backoffice, cadastro, upgrade e checkout.
+
+## Phase 43 (DONE)
+
+Seleção de ciclo de pagamento (Abas **Mensal / Anual**) nos planos da landing page (`PricingCarousel`) com exibição do valor anual + equivalente mensal abaixo (alinhado com `/settings/billing/upgrade`) e restrição de cupons de desconto por modo de pagamento (`MONTHLY`, `YEARLY` ou `BOTH`) no Backoffice, cadastro, upgrade e checkout.
+
+Plano: [PLAN-phase43-landing-annual-pricing-and-cycle-coupons.md](PLAN-phase43-landing-annual-pricing-and-cycle-coupons.md).
+Spec: [Phase 43](SPEC.md#phase-43-seleção-mensalanual-na-landing-page-e-cupons-de-desconto-por-ciclo-de-cobrança).
+
+| Task | Status | Entrega |
+|---|---|---|
+| [314](tasks/314-coupon-billing-cycle-schema-and-service.md) | DONE | Schema Prisma (`CouponBillingCycle` + `Coupon.billingCycle @default(BOTH)`), `prisma db push` e validação/precificação por ciclo em `src/lib/coupons.ts` |
+| [315](tasks/315-backoffice-coupon-cycle-api-and-ui.md) | DONE | APIs do Backoffice (`/api/backoffice/coupons` e `[id]`) e UI `CouponManager` com seletor Mensal/Anual/Ambos, badge nos cards e simulador Mensal/Anual |
+| [316](tasks/316-landing-pricing-tabs-and-billing-cycle-coupon-flows.md) | DONE | Abas Mensal/Anual com equivalente mensal em `PricingCarousel` e `UpgradePage`, e propagação de `cycle` em `/register`, `/checkout/billing` e `/api/billing/*` |
+| [317](tasks/317-phase43-e2e-tests-security-audit-and-hardening.md) | DONE | Suíte E2E `scripts/phase43/test-annual-pricing-and-cycle-coupons-e2e.ts`, auditoria de segurança, TypeScript, ESLint, Build de Produção e Evidências |
+
+## Last Evidence
+Phase 43 concluída com sucesso:
+- `prisma/schema.prisma`: Adicionado enum `CouponBillingCycle` (`MONTHLY`, `YEARLY`, `BOTH`) e campo `Coupon.billingCycle @default(BOTH)`. `npx prisma db push` e `npx prisma generate` executados com sucesso.
+- `src/lib/coupons.ts`: Validação estrita de ciclo (`YEARLY_CYCLE_ONLY` / `MONTHLY_CYCLE_ONLY`) com log em `SystemErrorLog` (`module: "BILLING"`), precificação de cupom baseada em `calculateAnnualPlanPrice` quando `billingCycle === "YEARLY"`, e `formatDurationLabel` adaptado para anos/meses.
+- `src/app/api/backoffice/coupons/route.ts`, `src/app/api/backoffice/coupons/[id]/route.ts`, `src/app/(backoffice)/backoffice/coupons/page.tsx` e `src/components/backoffice/coupon-manager.tsx`: CRUD e UI de cupons com seletor **Modo de Pagamento (Ciclo)** (`BOTH`, `MONTHLY`, `YEARLY`), validação financeira orientada ao ciclo, exibição nos cards e simulador em tempo real Mensal/Anual.
+- `src/components/landing/pricing-carousel.tsx` e `src/app/(app)/settings/billing/upgrade/page.tsx`: Abas interativas **Mensal / Anual** com exibição do valor anual + equivalente mensal (`Equivale a R$ XX,XX/mês`) + economia, CTA com `cycle=monthly`/`cycle=yearly` e sincronização de cupom ao trocar de aba no Upgrade.
+- `src/app/api/billing/coupons/validate/route.ts`, `src/app/api/billing/coupons/apply/route.ts`, `src/app/api/billing/checkout/route.ts` e `src/app/(public)/register/register-view.tsx`: Propagação de `cycle`/`billingCycle` ponta a ponta.
+- `npx tsx scripts/phase43/test-annual-pricing-and-cycle-coupons-e2e.ts`: PASS (5/5 cenários aprovados).
+- `npx tsc --noEmit`: PASS (0 erros).
+- `npm run lint`: PASS (0 erros ESLint; 5 warnings pré-existentes fora da Phase 43).
+- `npm run build`: PASS (`next build` com Turbopack compilou e gerou 111/111 rotas com saída `0`).
 
 ## Phase 42 (DONE)
 

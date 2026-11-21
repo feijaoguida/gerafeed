@@ -68,7 +68,7 @@ export default async function BillingSettingsPage({
   };
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-8">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto w-full space-y-8">
       {/* Header com PageHeader */}
       <PageHeader
         title="Plano & Cobrança"

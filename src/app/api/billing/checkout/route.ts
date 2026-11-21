@@ -119,6 +119,7 @@ export async function POST(request: Request) {
         code: cleanCode,
         planId: plan.id,
         planSlug: plan.slug,
+        billingCycle: cycle,
         customerTypeContext,
         workspaceId,
         userId,

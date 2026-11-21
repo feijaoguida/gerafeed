@@ -647,19 +647,19 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
   return (
     <div className="min-h-screen bg-background text-foreground font-sans pb-16 transition-colors duration-200">
       {/* Header Sticky */}
-      <header className="border-b border-border bg-surface/90 backdrop-blur sticky top-0 z-20 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <header className="border-b border-border bg-surface/90 backdrop-blur lg:sticky lg:top-0 z-20 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 w-full lg:w-auto">
             <Link
               href="/dashboard"
-              className="p-2 rounded-xl bg-surface-muted hover:bg-muted text-foreground transition-colors"
+              className="p-2 rounded-xl bg-surface-muted hover:bg-muted text-foreground transition-colors shrink-0"
               title="Voltar ao Dashboard"
             >
               <ArrowLeft className="w-5 h-5" />
             </Link>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-heading text-lg font-bold text-foreground tracking-tight">Revisão Editorial</h1>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-heading text-lg sm:text-xl font-bold text-foreground tracking-tight">Revisão Editorial</h1>
                 {article.status === "PENDING" && (
                   <Badge variant="warning" size="sm">
                     Pendente
@@ -676,7 +676,7 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
                   </Badge>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
+              <p className="text-xs sm:text-sm text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                 <span>Fonte: {article.source?.name || (article.originalUrl ? "Fonte RSS" : "Pauta / Texto Manual")}</span>
                 <span>•</span>
                 <span>
@@ -697,12 +697,12 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
           </div>
 
           {/* Action Bar */}
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
               <select
                 value={completionLevel}
                 onChange={(e) => setCompletionLevel(e.target.value as "" | CompletionLevel)}
-                className="h-8 px-2.5 text-xs rounded-lg border border-border bg-surface text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
+                className="h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary flex-1 sm:flex-initial"
                 title="Escolha o nível de complemento da IA"
               >
                 <option value="">IA: Reescrita Padrão RSS</option>
@@ -714,10 +714,10 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
 
               <Button
                 variant="outline"
-                size="sm"
+                size="md"
                 onClick={() => handleProcessAi(false)}
                 isLoading={isProcessingAi}
-                leadingIcon={<Sparkles className="w-3.5 h-3.5 text-primary" />}
+                leadingIcon={<Sparkles className="w-4 h-4 text-primary" />}
               >
                 {completionLevel ? "Completar com IA" : "Reescrever com IA"}
               </Button>
@@ -725,30 +725,31 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
 
             <Button
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={handleSaveDraft}
               isLoading={isSaving}
-              leadingIcon={<Save className="w-3.5 h-3.5" />}
+              leadingIcon={<Save className="w-4 h-4" />}
             >
               Salvar Rascunho
             </Button>
 
             <Button
               variant="ghost"
-              size="sm"
+              size="md"
               onClick={handleReject}
               isLoading={isRejecting}
               className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
-              leadingIcon={<XCircle className="w-3.5 h-3.5" />}
+              leadingIcon={<XCircle className="w-4 h-4" />}
             >
               {confirmReject ? "Confirmar Rejeição?" : "Rejeitar"}
             </Button>
 
             <Button
               variant="gradient"
-              size="sm"
+              size="md"
               onClick={handleApprove}
               isLoading={isApproving}
+              className="w-full sm:w-auto"
               leadingIcon={<CheckCircle2 className="w-4 h-4" />}
             >
               Aprovar e Publicar
@@ -806,9 +807,9 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Main Editorial Form (2/3) */}
           <div className="lg:col-span-2 space-y-6">
-            <Card className="p-6 space-y-5 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-5 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3">
-                <CardTitle className="text-sm font-semibold text-foreground">
+                <CardTitle className="text-base font-bold text-foreground">
                   Conteúdo Editorial
                 </CardTitle>
               </CardHeader>
@@ -952,10 +953,10 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
             </Card>
 
             {/* Featured Media Selection Panel */}
-            <Card className="p-6 space-y-4 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-4 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
                     <ImageIcon className="w-4 h-4 text-primary" />
                     Mídia Destacada (Capa)
                   </CardTitle>
@@ -985,7 +986,7 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
                   <select
                     value={aiImageStyle}
                     onChange={(e) => setAiImageStyle(e.target.value as ImageStyle)}
-                    className="h-8 px-2 text-xs rounded-lg border border-border bg-surface text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
+                    className="h-10 px-3 text-xs sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary"
                     title="Estilo visual para criar foto pela matéria"
                   >
                     <option value="REALISTIC">Estilo: Realista</option>
@@ -1201,9 +1202,9 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
           {/* SEO & Reference Column (1/3) */}
           <div className="space-y-6">
             {/* SEO Settings Panel */}
-            <Card className="p-6 space-y-5 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-5 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3">
-                <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                <CardTitle className="text-base font-bold text-foreground flex items-center gap-1.5">
                   <Search className="w-4 h-4 text-primary" />
                   Configurações de SEO (Yoast)
                 </CardTitle>
@@ -1238,9 +1239,9 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
             </Card>
 
             {/* Original RSS / Manual Pauta Reference Panel */}
-            <Card className="p-6 space-y-3 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-3 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3">
-                <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+                <CardTitle className="text-base font-bold text-foreground flex items-center gap-1.5">
                   <Globe className="w-4 h-4 text-primary" />
                   {article.originalUrl ? "Matéria Original (RSS)" : "Texto Base / Pauta Original"}
                 </CardTitle>

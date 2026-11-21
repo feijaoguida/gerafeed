@@ -856,6 +856,12 @@ enum CouponCustomerType {
   BOTH
 }
 
+enum CouponBillingCycle {
+  MONTHLY
+  YEARLY
+  BOTH
+}
+
 model Coupon {
   id                  String             @id @default(cuid())
   code                String             @unique
@@ -865,6 +871,7 @@ model Coupon {
   discountValue       Decimal            @db.Decimal(10, 2)
   durationMonths      Int                @default(1) // 0 = Para Sempre, 1 = Primeiro Mês, 3 = 3 Primeiros Meses, etc
   customerType        CouponCustomerType @default(NEW)
+  billingCycle        CouponBillingCycle @default(BOTH)
   validFrom           DateTime?          @default(now())
   validUntil          DateTime?
   maxUses             Int?

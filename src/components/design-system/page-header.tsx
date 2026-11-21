@@ -36,20 +36,20 @@ export function PageHeader({
               {icon}
             </div>
           )}
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-foreground truncate">
+          <h1 className="font-heading text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight break-words">
             {title}
           </h1>
           {badge && <div className="shrink-0">{badge}</div>}
         </div>
         {description && (
-          <p className="font-sans text-sm text-muted-foreground max-w-3xl leading-normal">
+          <p className="font-sans text-sm sm:text-base text-muted-foreground max-w-3xl leading-relaxed">
             {description}
           </p>
         )}
       </div>
 
       {actions && (
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap w-full md:w-auto">
           {actions}
         </div>
       )}

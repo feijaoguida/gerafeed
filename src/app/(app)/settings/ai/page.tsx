@@ -609,7 +609,7 @@ export default function SettingsAiPage() {
 
   if (isLoadingConnection && isLoadingPrompt && isLoadingImage) {
     return (
-      <div className="p-6 sm:p-8 max-w-4xl mx-auto space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto w-full space-y-6">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-20 w-full rounded-xl" />
         <Skeleton className="h-96 w-full rounded-xl" />
@@ -618,7 +618,7 @@ export default function SettingsAiPage() {
   }
 
   return (
-    <div className="px-4 pt-16 pb-12 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto w-full space-y-6">
       {/* Header com PageHeader */}
       <PageHeader
         title="Configurações de Inteligência Artificial"
@@ -728,9 +728,9 @@ export default function SettingsAiPage() {
 
           {/* Settings Form */}
           <form onSubmit={handleSaveConnection}>
-            <Card className="p-6 space-y-5 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-5 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3">
-                <CardTitle className="text-sm font-semibold">
+                <CardTitle className="text-base font-bold">
                   Seleção e Credenciais do Provedor de IA
                 </CardTitle>
               </CardHeader>
@@ -888,13 +888,13 @@ export default function SettingsAiPage() {
           )}
 
           <form onSubmit={handleSaveImage}>
-            <Card className="p-6 space-y-5 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-5 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <CardTitle className="text-base font-bold flex items-center gap-2">
                   <ImageIcon className="w-4 h-4 text-primary" />
                   Configuração e Credenciais da IA de Imagens
                 </CardTitle>
-                <p className="font-sans text-[11px] text-muted-foreground mt-0.5">
+                <p className="font-sans text-xs sm:text-sm text-muted-foreground mt-0.5">
                   Escolha o provedor de imagens, modelo, estilo padrão e configure sua chave de acesso.
                 </p>
               </CardHeader>
@@ -1016,19 +1016,20 @@ export default function SettingsAiPage() {
                 )}
               </CardContent>
 
-              <CardFooter className="p-0 pt-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
+              <CardFooter className="p-0 pt-3 border-t border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <Link
                   href="/settings/images"
-                  className="text-xs text-primary hover:underline font-medium"
+                  className="text-xs sm:text-sm text-primary hover:underline font-medium"
                 >
                   Configurações avançadas e template de prompt →
                 </Link>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={handleTestImage}
                     isLoading={isTestingImage}
+                    className="flex-1 sm:flex-initial"
                     leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
                   >
                     Testar IA de Imagens
@@ -1037,6 +1038,7 @@ export default function SettingsAiPage() {
                     type="submit"
                     variant="gradient"
                     isLoading={isSavingImage}
+                    className="flex-1 sm:flex-initial"
                     leadingIcon={<Save className="w-4 h-4" />}
                   >
                     Salvar Configurações de Imagem
@@ -1106,13 +1108,13 @@ export default function SettingsAiPage() {
           )}
 
           <form onSubmit={handleSaveAudio}>
-            <Card className="p-6 space-y-5 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-5 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3">
-                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <CardTitle className="text-base font-bold flex items-center gap-2">
                   <Mic className="w-4 h-4 text-primary" />
                   Configuração de Transcrição de Áudio MP3 e Vídeos
                 </CardTitle>
-                <p className="font-sans text-[11px] text-muted-foreground mt-0.5">
+                <p className="font-sans text-xs sm:text-sm text-muted-foreground mt-0.5">
                   Defina qual IA transcreve arquivos de áudio (MP3/OGG/M4A/WAV/WebM), gravações de microfone e falas de vídeos do Instagram/YouTube.
                 </p>
               </CardHeader>
@@ -1261,19 +1263,20 @@ export default function SettingsAiPage() {
                 </div>
               </CardContent>
 
-              <CardFooter className="p-0 pt-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
+              <CardFooter className="p-0 pt-3 border-t border-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <Link
                   href="/publishing/manual"
-                  className="text-xs text-primary hover:underline font-medium"
+                  className="text-xs sm:text-sm text-primary hover:underline font-medium"
                 >
                   Ir para Criar Matéria (YouTube / Instagram / MP3) →
                 </Link>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={handleTestAudio}
                     isLoading={isTestingAudio}
+                    className="flex-1 sm:flex-initial"
                     leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
                   >
                     Testar Áudio & Vídeo
@@ -1282,6 +1285,7 @@ export default function SettingsAiPage() {
                     type="submit"
                     variant="gradient"
                     isLoading={isSavingAudio}
+                    className="flex-1 sm:flex-initial"
                     leadingIcon={<Save className="w-4 h-4" />}
                   >
                     Salvar Áudio & Vídeo
@@ -1310,12 +1314,12 @@ export default function SettingsAiPage() {
 
           <form onSubmit={handleSavePrompt} className="space-y-6">
             {/* Section 1: Área do Portal */}
-            <Card className="p-6 space-y-4 shadow-xs">
+            <Card className="p-4 sm:p-6 space-y-4 shadow-xs">
               <CardHeader className="p-0 border-b border-border pb-3">
-                <CardTitle className="text-sm font-semibold">
+                <CardTitle className="text-base font-bold">
                   Área de Atuação do Portal
                 </CardTitle>
-                <p className="font-sans text-[11px] text-muted-foreground mt-0.5">
+                <p className="font-sans text-xs sm:text-sm text-muted-foreground mt-0.5">
                   Define o nicho editorial utilizado para avaliar relevância e orientar o tom jornalístico.
                 </p>
               </CardHeader>
@@ -1387,13 +1391,13 @@ export default function SettingsAiPage() {
             </Card>
 
             {/* Section 2: Estilos de Escrita */}
-            <Card className="p-6 space-y-4 shadow-xs">
-              <CardHeader className="p-0 border-b border-border pb-3 flex flex-row items-center justify-between">
+            <Card className="p-4 sm:p-6 space-y-4 shadow-xs">
+              <CardHeader className="p-0 border-b border-border pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <CardTitle className="text-sm font-semibold">
+                  <CardTitle className="text-base font-bold">
                     Estilos de Escrita
                   </CardTitle>
-                  <p className="font-sans text-[11px] text-muted-foreground mt-0.5">
+                  <p className="font-sans text-xs sm:text-sm text-muted-foreground mt-0.5">
                     Escolha até 3 estilos editoriais para direcionar o tom da reescrita dos artigos.
                   </p>
                 </div>

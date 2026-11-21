@@ -27,7 +27,7 @@ export function FormField({
   const errorId = error ? `${id}-error` : undefined;
 
   return (
-    <div className={cn("space-y-1.5 w-full", className)} {...props}>
+    <div className={cn("space-y-2 w-full", className)} {...props}>
       {label && (
         <Label htmlFor={id} required={required}>
           {label}
@@ -49,11 +49,11 @@ export function FormField({
         : children}
 
       {error ? (
-        <p id={errorId} className="text-xs font-medium text-rose-500 flex items-center gap-1">
+        <p id={errorId} className="text-xs sm:text-[13px] font-medium text-rose-500 leading-relaxed flex items-center gap-1">
           {error}
         </p>
       ) : description ? (
-        <p id={descriptionId} className="text-xs text-muted-foreground">
+        <p id={descriptionId} className="text-xs sm:text-[13px] text-muted-foreground leading-relaxed">
           {description}
         </p>
       ) : null}

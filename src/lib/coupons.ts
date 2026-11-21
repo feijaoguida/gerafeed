@@ -1,6 +1,7 @@
-import { Prisma, CouponDiscountType, CouponCustomerType } from "@prisma/client";
+import { Prisma, CouponDiscountType, CouponCustomerType, CouponBillingCycle } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logSystemError } from "@/lib/errors/service";
+import { calculateAnnualPlanPrice } from "@/lib/pricing";
 
 export type DecimalLike = number | string | Prisma.Decimal;
 
@@ -14,6 +15,7 @@ export interface ValidateCouponParams {
   code: string;
   planId?: string | null;
   planSlug?: string | null;
+  billingCycle?: "MONTHLY" | "YEARLY" | null;
   customerTypeContext: "NEW" | "BASE";
   workspaceId?: string | null;
   userId?: string | null;
@@ -32,6 +34,7 @@ export interface CouponValidationSuccess {
     discountValue: Prisma.Decimal;
     durationMonths: number;
     customerType: CouponCustomerType;
+    billingCycle: CouponBillingCycle;
     validUntil: Date | null;
     maxUses: number | null;
     usedCount: number;
@@ -73,11 +76,20 @@ export class CouponService {
 
   /**
    * Formata o rótulo de duração para exibição ao usuário e logs.
-   * 0 -> "Para Sempre", 1 -> "1º Mês", 3 -> "3 Primeiros Meses", N -> "N Meses"
+   * 0 -> "Para Sempre", 1 -> "Primeiro Mês" / "1º Ano", N -> "N Primeiros Meses" / "N Primeiros Anos"
    */
-  static formatDurationLabel(durationMonths: number): string {
+  static formatDurationLabel(
+    durationMonths: number,
+    billingCycle?: "MONTHLY" | "YEARLY" | null
+  ): string {
     if (durationMonths === 0) {
       return "Para Sempre";
+    }
+    if (billingCycle === "YEARLY") {
+      if (durationMonths === 1) {
+        return "1º Ano";
+      }
+      return `${durationMonths} Primeiros Anos`;
     }
     if (durationMonths === 1) {
       return "Primeiro Mês";
@@ -174,7 +186,13 @@ export class CouponService {
           plans: {
             include: {
               plan: {
-                select: { id: true, slug: true, name: true, monthlyPrice: true },
+                select: {
+                  id: true,
+                  slug: true,
+                  name: true,
+                  monthlyPrice: true,
+                  annualDiscountPercent: true,
+                },
               },
             },
           },
@@ -309,6 +327,48 @@ export class CouponService {
         }
       }
 
+      // Validação de modo de pagamento / ciclo de cobrança (Mensal vs Anual vs Ambos)
+      const resolvedCycle: "MONTHLY" | "YEARLY" =
+        params.billingCycle === "YEARLY" ? "YEARLY" : "MONTHLY";
+
+      if (coupon.billingCycle !== "BOTH") {
+        if (coupon.billingCycle === "YEARLY" && resolvedCycle !== "YEARLY") {
+          await logSystemError({
+            path: reqPath,
+            module: "BILLING",
+            statusCode: 400,
+            workspaceId: params.workspaceId,
+            userId: params.userId,
+            userEmail: params.userEmail,
+            errorMessage: `Cupom "${coupon.code}" é exclusivo para o modo Anual, mas foi acionado no ciclo Mensal`,
+            query: { code: coupon.code, billingCycle: resolvedCycle },
+          });
+          return {
+            valid: false,
+            error: `Este cupom é exclusivo para o plano Anual. Selecione o modo de pagamento Anual para utilizá-lo.`,
+            code: "YEARLY_CYCLE_ONLY",
+          };
+        }
+
+        if (coupon.billingCycle === "MONTHLY" && resolvedCycle !== "MONTHLY") {
+          await logSystemError({
+            path: reqPath,
+            module: "BILLING",
+            statusCode: 400,
+            workspaceId: params.workspaceId,
+            userId: params.userId,
+            userEmail: params.userEmail,
+            errorMessage: `Cupom "${coupon.code}" é exclusivo para o modo Mensal, mas foi acionado no ciclo Anual`,
+            query: { code: coupon.code, billingCycle: resolvedCycle },
+          });
+          return {
+            valid: false,
+            error: `Este cupom é exclusivo para o plano Mensal. Selecione o modo de pagamento Mensal para utilizá-lo.`,
+            code: "MONTHLY_CYCLE_ONLY",
+          };
+        }
+      }
+
       // Validação de limite por workspace (se workspaceId informado)
       if (params.workspaceId) {
         const redemptionCount = await prisma.couponRedemption.count({
@@ -338,7 +398,13 @@ export class CouponService {
       }
 
       // Validação de compatibilidade de plano
-      let targetPlan: { id: string; slug: string; name: string; monthlyPrice: Prisma.Decimal } | null = null;
+      let targetPlan: {
+        id: string;
+        slug: string;
+        name: string;
+        monthlyPrice: Prisma.Decimal;
+        annualDiscountPercent: Prisma.Decimal;
+      } | null = null;
 
       if (params.planId || params.planSlug) {
         const matchingPlanRelation = coupon.plans.find((cp) => {
@@ -371,8 +437,16 @@ export class CouponService {
       let pricing: CouponPricingResult | undefined;
       if (targetPlan) {
         try {
+          const basePlanPrice =
+            resolvedCycle === "YEARLY"
+              ? calculateAnnualPlanPrice(
+                  targetPlan.monthlyPrice,
+                  targetPlan.annualDiscountPercent
+                )
+              : targetPlan.monthlyPrice;
+
           pricing = this.calculateCouponPricing(
-            targetPlan.monthlyPrice,
+            basePlanPrice,
             coupon.discountType,
             coupon.discountValue
           );
@@ -406,6 +480,7 @@ export class CouponService {
           discountValue: coupon.discountValue,
           durationMonths: coupon.durationMonths,
           customerType: coupon.customerType,
+          billingCycle: coupon.billingCycle,
           validUntil: coupon.validUntil,
           maxUses: coupon.maxUses,
           usedCount: coupon.usedCount,
@@ -416,7 +491,7 @@ export class CouponService {
           })),
         },
         pricing,
-        durationLabel: this.formatDurationLabel(coupon.durationMonths),
+        durationLabel: this.formatDurationLabel(coupon.durationMonths, resolvedCycle),
       };
     } catch (err) {
       await logSystemError({
