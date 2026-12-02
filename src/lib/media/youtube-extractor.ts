@@ -183,7 +183,11 @@ async function fetchInnertubePlayerData(
     ? `https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(innertubeApiKey)}&prettyPrint=false`
     : "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 
-  const clients = [
+  const clients: Array<{
+    userAgent: string;
+    client: Record<string, unknown>;
+    thirdParty?: { embedUrl: string };
+  }> = [
     {
       userAgent:
         "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
@@ -206,6 +210,17 @@ async function fetchInnertubePlayerData(
         gl: "BR",
       },
     },
+    {
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      client: {
+        clientName: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+        clientVersion: "2.0",
+        hl: "pt",
+        gl: "BR",
+      },
+      thirdParty: { embedUrl: "https://www.youtube.com/" },
+    },
   ];
 
   let fallbackMeta: {
@@ -223,7 +238,10 @@ async function fetchInnertubePlayerData(
           "User-Agent": cfg.userAgent,
         },
         body: JSON.stringify({
-          context: { client: cfg.client },
+          context: {
+            client: cfg.client,
+            ...(cfg.thirdParty ? { thirdParty: cfg.thirdParty } : {}),
+          },
           videoId,
         }),
         signal: AbortSignal.timeout(12000),

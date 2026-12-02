@@ -4,7 +4,10 @@ import { encrypt } from "@/lib/crypto";
 import { getSessionWorkspaceId } from "@/lib/workspace";
 import { handleApiError } from "@/lib/errors/service";
 import { AIProviderConfigStored } from "@/lib/ai/service";
-import { resolveTranscriptionCredentials } from "@/lib/ai/transcription";
+import {
+  resolveSafeModelForProvider,
+  resolveTranscriptionCredentials,
+} from "@/lib/ai/transcription";
 import {
   DEFAULT_TRANSCRIPTION_MODELS,
   TranscriptionProviderType,
@@ -156,11 +159,20 @@ export async function POST(request: Request) {
       finalSupadataKey = encrypt(supadataApiKey.trim());
     }
 
+    const trimmedCustomModel =
+      typeof customModel === "string" ? customModel.trim() : "";
+    const sanitizedCustomModel =
+      trimmedCustomModel &&
+      finalProvider !== existing?.provider &&
+      resolveSafeModelForProvider(finalProvider, trimmedCustomModel) !==
+        trimmedCustomModel
+        ? ""
+        : trimmedCustomModel;
+
     const newConfig: TranscriptionSettingsStored = {
       useSameKeyAsTextAi: finalUseSameKey,
       provider: finalProvider,
-      customModel:
-        typeof customModel === "string" ? customModel.trim() : "",
+      customModel: sanitizedCustomModel,
       customApiKey: finalEncryptedKey || undefined,
       supadataApiKey: finalSupadataKey || undefined,
     };

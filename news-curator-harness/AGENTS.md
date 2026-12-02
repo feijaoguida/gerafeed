@@ -98,11 +98,20 @@ Reutilizar BillingService e modelos existentes sempre que possível.
 
 Não duplicar cálculo de limites no Backoffice.
 
+## Banco de Dados e Migrations Prisma (OBRIGATÓRIO)
+
+- Toda alteração em `prisma/schema.prisma` (tabelas, colunas, enums, índices, constraints ou foreign keys) **exige** a criação e o versionamento de uma migration em `prisma/migrations/<timestamp>_<descricao>/migration.sql`.
+- **Proibido** concluir qualquer task ou fase usando apenas `npx prisma db push` como entrega final.
+- Em desenvolvimento local: gerar migration com `npx prisma migrate dev --name <descricao>` (ou via `prisma migrate diff` com SQL aditivo e idempotente utilizando `IF NOT EXISTS` / `DO $$` quando aplicável).
+- Em produção: aplicar alterações **exclusivamente** via `npx prisma migrate deploy`. **Nunca** executar `prisma migrate dev`, `prisma db push`, `prisma migrate reset` ou `prisma db seed` (`npm run db:seed`) em ambiente de produção.
+- Toda task que alterar o schema deve validar zero drift com `npx prisma migrate status` e `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` (código de saída `0`).
+
 ## Definition of Done
 
 Todos os critérios da task devem ser atendidos.
 
 Obrigatório quando aplicável:
+- se `prisma/schema.prisma` foi alterado: migration versionada em `prisma/migrations/`, `npx prisma migrate status` sem pendências, `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` = `0` e `npx prisma generate` PASS
 - TypeScript PASS
 - Lint PASS
 - testes PASS

@@ -3793,3 +3793,23 @@ Sequência detalhada em `news-curator-harness/PLAN-phase43-landing-annual-pricin
 - [x] **Task 315** (`tasks/315-backoffice-coupon-cycle-api-and-ui.md`): APIs do Backoffice e UI `CouponManager` com seletor Mensal/Anual/Ambos, badge nos cards e simulador em tempo real.
 - [x] **Task 316** (`tasks/316-landing-pricing-tabs-and-billing-cycle-coupon-flows.md`): Abas Mensal/Anual em `PricingCarousel`, equivalente mensal no Upgrade e propagação de `cycle` em `/register`, `/checkout/billing`, `/api/billing/coupons/*` e `/api/billing/checkout`.
 - [x] **Task 317** (`tasks/317-phase43-e2e-tests-security-audit-and-hardening.md`): Suíte E2E `scripts/phase43/test-annual-pricing-and-cycle-coupons-e2e.ts`, auditoria de segurança, `npx tsc --noEmit`, `npm run lint`, `npm run build` e evidências.
+
+---
+
+# Política Permanente de Evolução de Schema e Migrations Prisma (Harness / Spec-Kit)
+
+Toda especificação (`SPEC.md`), plano de implementação (`PLAN-*.md`) e arquivo de task (`tasks/*.md`) futuro que introduza ou modifique modelos, colunas, enums, índices, constraints ou foreign keys em `prisma/schema.prisma` **deve obrigatoriamente** seguir este contrato:
+
+1. **Proibição de `db push` como entrega final**:
+   - É **proibido** especificar `npx prisma db push` como passo final de sincronização ou critério de aceite em tasks e specs.
+   - Toda alteração em `prisma/schema.prisma` deve gerar obrigatoriamente um arquivo SQL versionado em `prisma/migrations/<timestamp>_<descricao>/migration.sql`.
+2. **Idempotência e Segurança Aditiva**:
+   - Migrations geradas ou revisadas para ambientes existentes devem preferir DDL aditivo e idempotente (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, `CREATE [UNIQUE] INDEX IF NOT EXISTS`, guardas `DO $$ ... pg_type / pg_constraint`) e evitar `DROP` acidental.
+3. **Execução por Ambiente**:
+   - **Desenvolvimento**: gerar a migration (`npx prisma migrate dev --name <descricao>` ou `prisma migrate diff`) e atualizar o client (`npx prisma generate`).
+   - **Produção**: aplicar **exclusivamente** via `npx prisma migrate deploy`. **Nunca** rodar `npx prisma db seed` / `npm run db:seed`, `npx prisma migrate dev`, `npx prisma db push` ou `npx prisma migrate reset` contra o banco de produção.
+4. **Critérios de Aceite Obrigatórios nas Tasks de Banco**:
+   - Arquivo `prisma/migrations/<timestamp>_<descricao>/migration.sql` criado e versionado no Git;
+   - `npx prisma migrate status` confirmando todas as migrations aplicadas sem pendências ou falhas;
+   - `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` retornando `0` (`No difference detected.`);
+   - `npx prisma generate` executado sem erros.

@@ -1,6 +1,7 @@
 import React from "react";
 import { PublicHeader } from "./public-header";
 import { PublicFooter } from "./public-footer";
+import { WhatsAppFloat } from "./whatsapp-float";
 
 export interface LandingLayoutProps {
   children: React.ReactNode;
@@ -23,6 +24,7 @@ export function LandingLayout({ children }: LandingLayoutProps) {
       <PublicHeader />
       <main>{children}</main>
       <PublicFooter />
+      <WhatsAppFloat />
     </div>
   );
 }

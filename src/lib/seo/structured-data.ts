@@ -16,6 +16,17 @@ export function getHomeJsonLd() {
       name: siteConfig.name,
       url: siteConfig.url,
       logo: `${siteConfig.url}/brand/logo.png`,
+      email: siteConfig.contact.email,
+      sameAs: [siteConfig.social.instagram.url],
+      contactPoint: [
+        {
+          "@type": "ContactPoint",
+          contactType: "customer support",
+          email: siteConfig.contact.email,
+          telephone: "+55-62-99268-7108",
+          availableLanguage: ["Portuguese"],
+        },
+      ],
     },
     {
       "@context": "https://schema.org",

@@ -32,6 +32,7 @@ import {
 import { PublicHeader } from "@/components/landing/public-header";
 import { PublicFooter } from "@/components/landing/public-footer";
 import { PricingCarousel } from "@/components/landing/pricing-carousel";
+import { WhatsAppFloat } from "@/components/landing/whatsapp-float";
 import { BrandDecoration } from "@/components/design-system/brand-decoration";
 import { Badge } from "@/components/ui/badge";
 import { trackEvent } from "@/lib/analytics";
@@ -1138,6 +1139,7 @@ export function DemonstracaoView({ plans }: DemonstracaoViewProps) {
       </main>
 
       <PublicFooter />
+      <WhatsAppFloat pagePath="/demonstracao" />
     </div>
   );
 }

@@ -25,6 +25,7 @@ const DEFAULT_NAV_LINKS: NavLinkItem[] = [
   { label: "Para Agências", href: "/para-agencias" },
   { label: "Portais", href: "/para-portais-de-noticias" },
   { label: "Blog", href: "/blog" },
+  { label: "Contato", href: "/contato" },
 ];
 
 export function PublicHeader({
@@ -37,7 +38,7 @@ export function PublicHeader({
         <Logo href="/" size="md" priority />
 
         {/* Nav Links Desktop */}
-        <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-muted-foreground">
+        <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-sm font-medium text-muted-foreground">
           {navLinks.map((link) => (
             <Link
               key={link.href}

@@ -739,4 +739,20 @@ Decisões:
    - Campos de Título, Site WordPress Destino e Categoria movidos em `ManualArticleCreator` para antes das abas *Texto / YouTube / Áudio*.
 
 
+## ADR-100 — Política Obrigatória de Migrations Versionadas do Prisma (Proibição de `db push` como Entrega Final)
+Status: Accepted & Implemented (2026-11-21).
+
+Contexto:
+Entre as Phases 37 e 43 (commits `541abe7` a `14d2075`), diversas evoluções de `prisma/schema.prisma` foram sincronizadas em desenvolvimento apenas com `npx prisma db push` sem criação de arquivos em `prisma/migrations/`. Com isso, `npx prisma migrate status` reportava falso estado atualizado enquanto o banco de produção (`newssite`) permanecia sem 3 enums (`CouponDiscountType`, `CouponCustomerType`, `CouponBillingCycle`), 5 tabelas (`Coupon`, `CouponPlan`, `CouponRedemption`, `PlanHistory`, `SiteRegistrationHistory`), 16 colunas (`WordPressSite`, `Product`, `BillingCheckoutSession`, `Subscription`), 9 foreign keys e 34 índices (incluindo os índices compostos multi-tenant da Phase 41).
+
+Decisões:
+1. **Migration de Consolidação em Produção (`20261121164000_add_woocommerce_coupons_plan_history_antifraud_and_indexes`)**:
+   - Criada migration 100% aditiva e idempotente (`IF NOT EXISTS`, guardas `DO $$` para enums/constraints, alinhamento de `SystemSetting.updatedAt` sem `DROP`) e aplicada no banco de produção exclusivamente via `npx prisma migrate deploy` (sem execução de `seed`), zerando o diff (`prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` = `0`).
+2. **Regra Permanente em `AGENTS.md`, `news-curator-harness/AGENTS.md`, `SPEC.md`, `README.md` e `news-curator-harness/README.md`**:
+   - Toda alteração em `prisma/schema.prisma` exige obrigatoriamente migration versionada em `prisma/migrations/<timestamp>_<descricao>/migration.sql`.
+   - Fica proibido encerrar qualquer task ou especificação utilizando apenas `npx prisma db push`.
+   - Deploy de schema em produção é restrito a `npx prisma migrate deploy`; `seed`, `migrate dev`, `db push` e `migrate reset` são estritamente proibidos em produção.
+3. **Nota de Transparência sobre Baseline Histórico**:
+   - 14 tabelas e 8 enums mais antigos dos módulos iniciais de Afiliados e Billing Asaas (`AffiliateProgram`, `ProductCategory`, `Product`, `ProductOffer`, `PromptTemplate`, `ArticleProduct`, `AffiliateClick`, `ProductReviewSample`, `ProductReferenceSource`, `ArticleAffiliatePlacement`, `BillingProfile`, `BillingCheckoutSession`, `ProviderWebhookEvent`, `Invoice`) já existiam no banco de produção antes da auditoria de 2026-11-21, porém foram criados no passado via `db push` fora do histórico de `prisma/migrations/`. Caso seja necessário subir um banco totalmente vazio apenas com `prisma migrate deploy` no futuro, será preciso gerar uma migration de baseline histórica para essas tabelas anteriores.
+
 

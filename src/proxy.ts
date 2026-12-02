@@ -18,6 +18,8 @@ const PUBLIC_EXACT_ROUTES = new Set([
   "/para-agencias",
   "/para-portais-de-noticias",
   "/blog",
+  "/contato",
+  "/api/contact",
   "/sitemap.xml",
   "/robots.txt",
   "/favicon.ico",

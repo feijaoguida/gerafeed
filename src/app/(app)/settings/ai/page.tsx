@@ -1178,9 +1178,12 @@ export default function SettingsAiPage() {
                     <FormField label="Provedor de Transcrição de Áudio & Vídeo" required>
                       <Select
                         value={audioProvider}
-                        onChange={(e) =>
-                          setAudioProvider(e.target.value as TranscriptionProviderType)
-                        }
+                        onChange={(e) => {
+                          setAudioProvider(
+                            e.target.value as TranscriptionProviderType
+                          );
+                          setAudioModel("");
+                        }}
                       >
                         <option value="groq">
                           Groq Whisper (whisper-large-v3-turbo — Gratuito e Ultra-rápido)

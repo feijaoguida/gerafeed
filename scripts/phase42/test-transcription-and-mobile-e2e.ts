@@ -21,6 +21,7 @@ import { extractInstagramContent } from "@/lib/media/instagram-extractor";
 import {
   detectAudioFormatFromMagicBytes,
   validateAudioBuffer,
+  transcribeYouTubeUrlWithGemini,
   MAX_AUDIO_UPLOAD_BYTES,
 } from "@/lib/ai/transcription";
 import { formatRawTextToHtmlParagraphs } from "@/app/api/articles/manual/route";
@@ -353,9 +354,99 @@ async function runScenario3ExtractorsAndRouteContract() {
     "transcribe route must convert Instagram thumbnails into Data URIs to bypass CORP restrictions"
   );
   assert.ok(
+    transcribeRouteSource.includes("export const maxDuration = 300"),
+    "transcribe route must export maxDuration = 300"
+  );
+  assert.ok(
     transcribeRouteSource.includes("TODO(security)"),
     "transcribe route must include AV scan TODO(security) comment per policy"
   );
+
+  // Mocked Gemini YouTube URL fallback checks (MEDIA_RESOLUTION_LOW, video/mp4, 400 retry, 429 error propagation)
+  const originalEnvGemini = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "AIzaTestMockKeyForPhase42Suite";
+  try {
+    const capturedBodies: Array<Record<string, unknown>> = [];
+    let callIdx = 0;
+
+    globalThis.fetch = async (
+      _input: RequestInfo | URL,
+      init?: RequestInit
+    ): Promise<Response> => {
+      callIdx++;
+      if (typeof init?.body === "string") {
+        capturedBodies.push(JSON.parse(init.body) as Record<string, unknown>);
+      }
+      if (callIdx === 1) {
+        return new Response(
+          JSON.stringify({
+            error: { message: "Unknown name 'mediaResolution' in generationConfig" },
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (callIdx === 2) {
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: "Transcrição simulada com sucesso após retry." }],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          error: { message: "Quota exceeded for TPM limit" },
+        }),
+        { status: 429, headers: { "Content-Type": "application/json" } }
+      );
+    };
+
+    const retryOk = await transcribeYouTubeUrlWithGemini(
+      "https://www.youtube.com/watch?v=lNvItiomUSE",
+      "test-e2e-nonexistent-workspace"
+    );
+    assert.equal(retryOk.status, "ok");
+    assert.equal(
+      retryOk.transcript,
+      "Transcrição simulada com sucesso após retry."
+    );
+    assert.equal(capturedBodies.length, 2);
+
+    const firstGenConfig = capturedBodies[0].generationConfig as Record<
+      string,
+      unknown
+    >;
+    assert.equal(firstGenConfig.mediaResolution, "MEDIA_RESOLUTION_LOW");
+    const firstContents = capturedBodies[0].contents as Array<{
+      parts: Array<{ fileData?: { mimeType?: string; fileUri?: string } }>;
+    }>;
+    assert.equal(firstContents[0].parts[0].fileData?.mimeType, "video/mp4");
+    assert.equal(capturedBodies[1].generationConfig, undefined);
+
+    const quotaErr = await transcribeYouTubeUrlWithGemini(
+      "https://www.youtube.com/watch?v=lNvItiomUSE",
+      "test-e2e-nonexistent-workspace"
+    );
+    assert.equal(quotaErr.status, "error");
+    assert.equal(quotaErr.httpStatus, 429);
+    assert.ok(
+      quotaErr.errorMessage?.includes("Quota exceeded for TPM limit"),
+      "429 error must surface diagnostic errorMessage instead of returning null"
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalEnvGemini === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = originalEnvGemini;
+    }
+  }
 
   const transcriptionLibSource = fs.readFileSync(
     path.join(PROJECT_ROOT, "src/lib/ai/transcription.ts"),

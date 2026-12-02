@@ -95,9 +95,14 @@ Preencha as variáveis de ambiente necessárias (banco de dados, chave da OpenAI
 
 ### 4. Executar Migrações do Banco de Dados
 ```bash
-npx prisma db push
-# ou npx prisma migrate dev
+# Aplicar migrations versionadas existentes (uso padrão em produção e staging)
+npx prisma migrate deploy
+
+# Apenas em desenvolvimento local, ao alterar prisma/schema.prisma:
+npx prisma migrate dev --name descricao_da_mudanca
 ```
+
+> **Regra importante:** Nunca altere o schema apenas com `npx prisma db push` sem gerar uma migration versionada em `prisma/migrations/`, e nunca execute `seed`, `migrate dev` ou `migrate reset` em banco de produção.
 
 ### 5. Iniciar o Servidor de Desenvolvimento
 ```bash

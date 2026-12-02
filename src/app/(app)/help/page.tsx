@@ -17,7 +17,10 @@ import {
   Wrench,
   ArrowRight,
   Layers,
+  Mail,
 } from "lucide-react";
+import { siteConfig } from "@/lib/site-config";
+import { InstagramIcon, WhatsAppIcon } from "@/components/icons/social-icons";
 
 import { PageHeader } from "@/components/design-system/page-header";
 import {
@@ -939,6 +942,46 @@ export default function HelpPage() {
             Ir para o Guia Inicial
             <ArrowRight className="w-3.5 h-3.5" />
           </Link>
+        </Card>
+
+        <Card className="p-5 border-primary/20 bg-surface space-y-4">
+          <div className="space-y-1">
+            <h3 className="font-heading font-bold text-base text-foreground">
+              Precisa de ajuda? Fale com a gente
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              Se ficar com alguma dúvida sobre configuração, planos ou integração com WordPress, fale diretamente pelos nossos canais oficiais:
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={siteConfig.contact.whatsapp.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-semibold transition-colors"
+            >
+              <WhatsAppIcon className="w-4 h-4" />
+              <span>
+                WhatsApp {siteConfig.contact.whatsapp.display} • {siteConfig.contact.whatsapp.handle}
+              </span>
+            </a>
+            <a
+              href={`mailto:${siteConfig.contact.email}`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <Mail className="w-4 h-4 text-primary" />
+              <span>{siteConfig.contact.email}</span>
+            </a>
+            <a
+              href={siteConfig.social.instagram.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              <InstagramIcon className="w-4 h-4 text-pink-500" />
+              <span>{siteConfig.social.instagram.handle}</span>
+            </a>
+          </div>
         </Card>
       </section>
     </div>

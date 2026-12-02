@@ -26,6 +26,8 @@ import { Logo } from "@/components/brand/logo";
 import { trackEvent } from "@/lib/analytics";
 import { PublicFooter } from "@/components/landing/public-footer";
 import { PricingCarousel } from "@/components/landing/pricing-carousel";
+import { ContactSection } from "@/components/landing/contact-section";
+import { WhatsAppFloat } from "@/components/landing/whatsapp-float";
 import type { PublicPlan } from "@/lib/public-plans";
 
 interface LandingViewProps {
@@ -72,6 +74,9 @@ export function LandingView({ plans }: LandingViewProps) {
             </a>
             <a href="#faq" className="hover:text-foreground transition-colors duration-200">
               FAQ
+            </a>
+            <a href="#contato" className="hover:text-foreground transition-colors duration-200">
+              Contato
             </a>
           </nav>
 
@@ -641,7 +646,10 @@ export function LandingView({ plans }: LandingViewProps) {
           </div>
         </section>
 
-        {/* 9. Final CTA */}
+        {/* 9. Contato, WhatsApp e Redes Sociais */}
+        <ContactSection id="contato" pagePath="/" />
+
+        {/* 10. Final CTA */}
         <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto text-center relative">
           <div className="p-12 sm:p-16 rounded-3xl bg-gradient-to-br from-[#0F172A] via-[#111F38] to-[#0A1224] text-white border border-primary/20 shadow-2xl relative overflow-hidden">
             <BrandDecoration variant="waves" />
@@ -677,8 +685,10 @@ export function LandingView({ plans }: LandingViewProps) {
         </section>
       </main>
 
-      {/* 10. Footer com Menu Organizado de Soluções, Segmentos e Recursos */}
+      {/* 11. Footer com Menu Organizado de Soluções, Segmentos e Recursos */}
       <PublicFooter />
+
+      <WhatsAppFloat pagePath="/" />
     </div>
   );
 }

@@ -286,6 +286,22 @@ Permitir criar matérias em `/publishing/manual` a partir de **Links do YouTube*
 - [312](tasks/312-mobile-first-multimedia-article-creator-ui.md): Interface Mobile-First em `/publishing/manual` e `ManualArticleCreator` com Abas (*Texto*, *YouTube/Instagram*, *Áudio MP3/Voz*), gravador de microfone, botão *Colar*, capa do vídeo e fluxo de 1-clique.
 - [313](tasks/313-phase42-e2e-tests-security-audit-and-hardening.md): Suíte E2E `scripts/phase42/test-transcription-and-mobile-e2e.ts`, Security Scanner, Auditoria de Segurança, TypeScript, ESLint, Build e Evidências.
 
+---
+
+# Regra Obrigatória de Migrations Prisma (Checklist para Specs, Planos e Tasks)
+
+Toda nova especificação, `PLAN-*.md` ou `tasks/*.md` que altere `prisma/schema.prisma` deve incluir obrigatoriamente:
+
+1. **Geração da migration versionada** em `prisma/migrations/<timestamp>_<descricao>/migration.sql` (nunca encerrar uma task usando apenas `npx prisma db push`).
+2. **Preferência por DDL aditivo e idempotente** (`IF NOT EXISTS`, blocos `DO $$` para enums/constraints, sem `DROP` destrutivo sem migração prévia de dados).
+3. **Validação de zero drift** antes de marcar a task como `DONE`:
+   - `npx prisma migrate status` sem pendências ou falhas;
+   - `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` retornando `0`;
+   - `npx prisma generate` executado.
+4. **Regra estrita de produção**:
+   - Aplicar migrations em produção **somente** via `npx prisma migrate deploy`.
+   - **Proibido** executar `npx prisma db seed` / `npm run db:seed`, `npx prisma migrate dev`, `npx prisma db push` ou `npx prisma migrate reset` contra o banco de produção.
+
 
 
 

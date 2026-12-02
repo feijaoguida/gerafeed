@@ -9,6 +9,15 @@ Nenhuma (`Phase 43` Tasks `314`–`317` concluídas)
 ## Status
 DONE — Phase 43 concluída integralmente. Vitrine de planos da landing page (`PricingCarousel`) com abas **Mensal / Anual** exibindo valor anual + equivalente mensal abaixo (alinhado com `/settings/billing/upgrade`) e suporte completo a cupons restritos por ciclo de cobrança (`MONTHLY`, `YEARLY` ou `BOTH`) no Backoffice, cadastro, upgrade e checkout.
 
+## Consolidação de Migrations Prisma & Governança (2026-11-21 — DONE)
+
+- Criada a migration aditiva e idempotente [`prisma/migrations/20261121164000_add_woocommerce_coupons_plan_history_antifraud_and_indexes/migration.sql`](../prisma/migrations/20261121164000_add_woocommerce_coupons_plan_history_antifraud_and_indexes/migration.sql) cobrindo integralmente o delta entre `prisma/schema.prisma` e o banco de produção (3 enums, 5 tabelas, 16 colunas em 4 tabelas, 34 índices, 9 FKs e alinhamento de `SystemSetting.updatedAt`).
+- Aplicada em produção (`newssite.postgresql.dbaas.com.br:5432`, database `newssite`) exclusivamente via `npx prisma migrate deploy` (sem executar `seed`).
+- `npx prisma migrate status`: PASS (`16 migrations found in prisma/migrations`, `Database schema is up to date!`).
+- `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`: PASS (`0`, `No difference detected.`).
+- `npx prisma generate`: PASS (Prisma Client v7.9.1 gerado).
+- Atualizados `AGENTS.md`, `news-curator-harness/AGENTS.md`, `news-curator-harness/SPEC.md`, `news-curator-harness/docs/decisions.md` (`ADR-100`), `news-curator-harness/MEMORY.md`, `news-curator-harness/README.md` e `README.md` tornando obrigatória a criação de migration versionada em `prisma/migrations/` para toda alteração de schema e proibindo `db push` como entrega final ou `seed` em produção.
+
 ## Phase 43 (DONE)
 
 Seleção de ciclo de pagamento (Abas **Mensal / Anual**) nos planos da landing page (`PricingCarousel`) com exibição do valor anual + equivalente mensal abaixo (alinhado com `/settings/billing/upgrade`) e restrição de cupons de desconto por modo de pagamento (`MONTHLY`, `YEARLY` ou `BOTH`) no Backoffice, cadastro, upgrade e checkout.

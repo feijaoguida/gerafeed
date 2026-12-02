@@ -9,3 +9,5 @@ export * from "./faq-section";
 export * from "./seo-cta";
 export * from "./related-links";
 export * from "./landing-layout";
+export * from "./contact-section";
+export * from "./whatsapp-float";

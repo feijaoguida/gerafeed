@@ -17,6 +17,8 @@ import {
 import { validateSafeRemoteUrl } from "@/lib/affiliate/ssrf";
 import { validateAndOptimizeUploadedImage } from "@/lib/imageProcessor";
 
+export const maxDuration = 300;
+
 const SECURE_RESPONSE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Cache-Control": "no-store",
@@ -285,7 +287,7 @@ export async function POST(request: Request) {
         workspaceId
       );
 
-      if (geminiResult) {
+      if (geminiResult.status === "ok" && geminiResult.transcript) {
         return NextResponse.json(
           {
             success: true,
@@ -295,7 +297,8 @@ export async function POST(request: Request) {
             thumbnailUrl: yt.thumbnailUrl,
             author: yt.author,
             canonicalUrl: parsedUrl.canonicalUrl,
-            providerUsed: geminiResult.providerUsed,
+            providerUsed:
+              geminiResult.providerUsed || "Google Gemini Video (YouTube URL)",
             warning: null,
           },
           { headers: SECURE_RESPONSE_HEADERS }
@@ -304,6 +307,11 @@ export async function POST(request: Request) {
 
       // Fallback 2: Descrição detalhada do vídeo se disponível
       if (yt.description && yt.description.length >= 60) {
+        const descriptionWarning =
+          geminiResult.status === "error"
+            ? `Não foi possível extrair legendas públicas e o Google Gemini retornou um erro (${geminiResult.errorMessage}). Importamos o título e a descrição oficial do vídeo.`
+            : "Este vídeo não disponibilizou legendas automáticas públicas. Importamos o título e a descrição oficial; para transcrever o áudio de vídeos sem legenda, configure uma chave do Google Gemini ou Supadata em Configurações > Inteligência Artificial > Áudio & Vídeo.";
+
         return NextResponse.json(
           {
             success: true,
@@ -316,8 +324,7 @@ export async function POST(request: Request) {
             author: yt.author,
             canonicalUrl: parsedUrl.canonicalUrl,
             providerUsed: "Metadados e Descrição do YouTube",
-            warning:
-              "Este vídeo não disponibilizou legendas automáticas públicas. Importamos o título e a descrição oficial; para transcrever o áudio de vídeos sem legenda, configure uma chave do Google Gemini em Configurações > Inteligência Artificial > Áudio & Vídeo.",
+            warning: descriptionWarning,
           },
           { headers: SECURE_RESPONSE_HEADERS }
         );
@@ -330,15 +337,28 @@ export async function POST(request: Request) {
         method: "POST",
         module: "AI",
         statusCode: 422,
-        query: { url: parsedUrl.canonicalUrl },
-        errorMessage: "YouTube sem legendas acessíveis e sem fallback Gemini ativo.",
+        query: {
+          url: parsedUrl.canonicalUrl,
+          geminiStatus: geminiResult.status,
+          geminiHttpStatus: geminiResult.httpStatus ?? null,
+          geminiModel: geminiResult.modelUsed ?? null,
+          geminiError: geminiResult.errorMessage ?? null,
+        },
+        errorMessage:
+          geminiResult.status === "error"
+            ? `YouTube sem legendas acessíveis; fallback Gemini falhou: ${geminiResult.errorMessage}`
+            : "YouTube sem legendas acessíveis e sem fallback Gemini ativo.",
         ipAddress: clientIp,
       });
 
+      const userErrorMessage =
+        geminiResult.status === "error"
+          ? `Não foi possível extrair legendas públicas deste vídeo do YouTube e o fallback do Google Gemini falhou: ${geminiResult.errorMessage} Como alternativa, configure uma chave da Supadata em Configurações > Inteligência Artificial > Áudio & Vídeo ou envie o áudio MP3.`
+          : "Não foi possível extrair legendas públicas deste vídeo do YouTube. O Groq/OpenAI Whisper funciona apenas com arquivos de áudio (MP3); para links do YouTube sem legenda acessível, configure uma chave do Google Gemini ou Supadata em Configurações > Inteligência Artificial > Áudio & Vídeo, ou envie o áudio MP3.";
+
       return NextResponse.json(
         {
-          error:
-            "Este vídeo do YouTube não possui legendas públicas disponíveis. Configure uma chave do Google Gemini em Configurações > Inteligência Artificial > Áudio & Vídeo para transcrever o vídeo diretamente ou envie o áudio MP3.",
+          error: userErrorMessage,
         },
         { status: 422, headers: SECURE_RESPONSE_HEADERS }
       );

@@ -173,10 +173,44 @@ interface TranscriptionCredentials {
   effectiveBaseUrl?: string;
   isInherited: boolean;
   workspaceMainProvider: string;
+  mainGeminiApiKey: string;
+  mainGeminiBaseUrl?: string;
   supadataApiKey: string;
   envOpenAiKey: string;
   envGroqKey: string;
   envGeminiKey: string;
+}
+
+/**
+ * Ensures a configured custom model matches the active transcription provider
+ * (e.g. avoids sending "whisper-large-v3-turbo" to Google Gemini after switching providers).
+ */
+export function resolveSafeModelForProvider(
+  provider: TranscriptionProviderType,
+  model?: string
+): string {
+  const trimmed = model?.trim() || "";
+  if (!trimmed) {
+    return DEFAULT_TRANSCRIPTION_MODELS[provider];
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (
+    provider === "gemini" &&
+    (lower.includes("whisper") || lower.includes("llama") || lower.includes("gpt"))
+  ) {
+    return DEFAULT_TRANSCRIPTION_MODELS.gemini;
+  }
+
+  if (provider === "groq" && lower.includes("gemini")) {
+    return DEFAULT_TRANSCRIPTION_MODELS.groq;
+  }
+
+  if (provider === "openai" && lower.includes("gemini")) {
+    return DEFAULT_TRANSCRIPTION_MODELS.openai;
+  }
+
+  return trimmed;
 }
 
 function normalizeTextAiToTranscriptionProvider(
@@ -217,6 +251,10 @@ export async function resolveTranscriptionCredentials(
   );
 
   const mainApiKey = safeDecryptKey(mainAiConfig?.apiKey);
+  const mainGeminiApiKey =
+    workspaceMainProvider === "gemini" && mainApiKey ? mainApiKey : "";
+  const mainGeminiBaseUrl =
+    workspaceMainProvider === "gemini" ? mainAiConfig?.baseUrl : undefined;
   const dedicatedApiKey = safeDecryptKey(transcriptionConfig?.customApiKey);
   const supadataApiKey =
     safeDecryptKey(transcriptionConfig?.supadataApiKey) ||
@@ -237,23 +275,38 @@ export async function resolveTranscriptionCredentials(
   if (!useSameKeyAsTextAi && transcriptionConfig?.provider && dedicatedApiKey) {
     effectiveProvider = transcriptionConfig.provider;
     effectiveApiKey = dedicatedApiKey;
-    effectiveModel = transcriptionConfig.customModel?.trim() || undefined;
+    effectiveModel = resolveSafeModelForProvider(
+      transcriptionConfig.provider,
+      transcriptionConfig.customModel
+    );
   } else if (useSameKeyAsTextAi && inheritedProvider && mainApiKey) {
     effectiveProvider = inheritedProvider;
     effectiveApiKey = mainApiKey;
     isInherited = true;
     effectiveBaseUrl = mainAiConfig?.baseUrl;
 
+    let candidateModel: string | undefined;
     if (inheritedProvider === "gemini" && mainAiConfig?.model?.trim()) {
-      effectiveModel = mainAiConfig.model.trim();
+      candidateModel = mainAiConfig.model.trim();
     }
-    if (transcriptionConfig?.customModel?.trim()) {
-      effectiveModel = transcriptionConfig.customModel.trim();
+    if (
+      transcriptionConfig?.customModel?.trim() &&
+      (inheritedProvider === "openrouter" ||
+        transcriptionConfig?.provider === inheritedProvider)
+    ) {
+      candidateModel = transcriptionConfig.customModel.trim();
     }
+    effectiveModel = resolveSafeModelForProvider(
+      inheritedProvider,
+      candidateModel
+    );
   } else if (transcriptionConfig?.provider && dedicatedApiKey) {
     effectiveProvider = transcriptionConfig.provider;
     effectiveApiKey = dedicatedApiKey;
-    effectiveModel = transcriptionConfig.customModel?.trim() || undefined;
+    effectiveModel = resolveSafeModelForProvider(
+      transcriptionConfig.provider,
+      transcriptionConfig.customModel
+    );
   }
 
   const envOpenAiKey =
@@ -270,6 +323,8 @@ export async function resolveTranscriptionCredentials(
     effectiveBaseUrl,
     isInherited,
     workspaceMainProvider,
+    mainGeminiApiKey,
+    mainGeminiBaseUrl,
     supadataApiKey,
     envOpenAiKey,
     envGroqKey,
@@ -387,7 +442,7 @@ async function transcribeBufferWithGemini(params: {
   const baseUrl = (
     params.baseUrl || "https://generativelanguage.googleapis.com/v1beta"
   ).replace(/\/+$/, "");
-  const model = params.model || "gemini-1.5-flash";
+  const model = resolveSafeModelForProvider("gemini", params.model);
   const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
 
   const res = await fetch(endpoint, {
@@ -425,10 +480,17 @@ async function transcribeBufferWithGemini(params: {
   }
 
   const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+    }>;
   };
 
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.filter((p) => !p.thought && typeof p.text === "string")
+      .map((p) => p.text)
+      .join("")
+      .trim() || "";
   if (!text) {
     throw new Error("A API do Gemini não retornou texto na transcrição do áudio.");
   }
@@ -590,6 +652,48 @@ export async function transcribeAudioBuffer(params: {
     : new Error("Não foi possível transcrever o arquivo de áudio.");
 }
 
+export interface YouTubeGeminiTranscriptionResult {
+  status: "ok" | "not_configured" | "error";
+  transcript?: string;
+  providerUsed?: string;
+  errorMessage?: string;
+  httpStatus?: number;
+  modelUsed?: string;
+}
+
+function formatGeminiErrorResponse(
+  status: number,
+  rawBody: string,
+  model: string
+): string {
+  let detail = rawBody.trim();
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      error?: { message?: string; status?: string };
+    };
+    if (parsed?.error?.message) {
+      detail = parsed.error.message;
+    }
+  } catch {
+    // Keep raw text fallback
+  }
+  const cleanDetail = detail.replace(/\s+/g, " ").slice(0, 220);
+
+  if (status === 429) {
+    return `Limite de cota/tokens por minuto do Google Gemini (${model}) excedido${cleanDetail ? `: ${cleanDetail}` : "."}`;
+  }
+  if (status === 401 || status === 403) {
+    return `Chave do Google Gemini recusada ou sem permissão (HTTP ${status})${cleanDetail ? `: ${cleanDetail}` : "."}`;
+  }
+  if (status === 404) {
+    return `Modelo Gemini "${model}" não encontrado (HTTP 404). Deixe o campo Modelo em branco para usar "${DEFAULT_TRANSCRIPTION_MODELS.gemini}".`;
+  }
+  if (status === 400) {
+    return `Requisição rejeitada pelo Google Gemini (HTTP 400)${cleanDetail ? `: ${cleanDetail}` : "."}`;
+  }
+  return `Erro do Google Gemini (HTTP ${status})${cleanDetail ? `: ${cleanDetail}` : "."}`;
+}
+
 /**
  * Transcribes a public YouTube URL directly using Google Gemini's native fileData.fileUri support.
  * Used as a serverless-friendly fallback when native YouTube captions are unavailable or rate-limited.
@@ -597,73 +701,150 @@ export async function transcribeAudioBuffer(params: {
 export async function transcribeYouTubeUrlWithGemini(
   canonicalYouTubeUrl: string,
   workspaceId: string = DEFAULT_WORKSPACE_ID
-): Promise<{ transcript: string; providerUsed: string } | null> {
+): Promise<YouTubeGeminiTranscriptionResult> {
   const creds = await resolveTranscriptionCredentials(workspaceId);
 
-  const geminiApiKey =
-    creds.effectiveProvider === "gemini" && creds.effectiveApiKey
-      ? creds.effectiveApiKey
-      : creds.envGeminiKey;
+  let geminiApiKey = "";
+  let baseUrlRaw: string | undefined;
+  let model = DEFAULT_TRANSCRIPTION_MODELS.gemini;
+
+  if (creds.effectiveProvider === "gemini" && creds.effectiveApiKey) {
+    geminiApiKey = creds.effectiveApiKey;
+    baseUrlRaw = creds.effectiveBaseUrl;
+    model = resolveSafeModelForProvider("gemini", creds.effectiveModel);
+  } else if (creds.mainGeminiApiKey) {
+    geminiApiKey = creds.mainGeminiApiKey;
+    baseUrlRaw = creds.mainGeminiBaseUrl;
+    model = DEFAULT_TRANSCRIPTION_MODELS.gemini;
+  } else if (creds.envGeminiKey) {
+    geminiApiKey = creds.envGeminiKey;
+    model = DEFAULT_TRANSCRIPTION_MODELS.gemini;
+  }
 
   if (!geminiApiKey) {
-    return null;
+    return { status: "not_configured" };
   }
 
   const baseUrl = (
-    (creds.effectiveProvider === "gemini" ? creds.effectiveBaseUrl : undefined) ||
-    "https://generativelanguage.googleapis.com/v1beta"
+    baseUrlRaw || "https://generativelanguage.googleapis.com/v1beta"
   ).replace(/\/+$/, "");
-
-  const model =
-    (creds.effectiveProvider === "gemini" ? creds.effectiveModel : undefined) ||
-    DEFAULT_TRANSCRIPTION_MODELS.gemini;
 
   const endpoint = `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`;
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": geminiApiKey,
-    },
-    body: JSON.stringify({
-      contents: [
+  const contents = [
+    {
+      role: "user",
+      parts: [
         {
-          role: "user",
-          parts: [
-            {
-              fileData: {
-                mimeType: "video/*",
-                fileUri: canonicalYouTubeUrl,
-              },
-            },
-            {
-              text: "Assista e ouça este vídeo do YouTube e gere uma transcrição completa, fiel e bem pontuada de tudo o que é falado (em português, ou no idioma original falado). Inclua os pontos principais ditos no vídeo sem inventar informações.",
-            },
-          ],
+          fileData: {
+            mimeType: "video/mp4",
+            fileUri: canonicalYouTubeUrl,
+          },
+        },
+        {
+          text: "Assista e ouça este vídeo do YouTube e gere uma transcrição completa, fiel e bem pontuada de tudo o que é falado (em português, ou no idioma original falado). Inclua os pontos principais ditos no vídeo sem inventar informações.",
         },
       ],
-    }),
-    signal: AbortSignal.timeout(60000),
-  });
+    },
+  ];
 
-  if (!res.ok) {
-    return null;
-  }
+  const sendGeminiRequest = async (includeGenerationConfig: boolean) => {
+    const payload: Record<string, unknown> = { contents };
+    if (includeGenerationConfig) {
+      payload.generationConfig = {
+        mediaResolution: "MEDIA_RESOLUTION_LOW",
+        ...(model.startsWith("gemini-2.5")
+          ? { thinkingConfig: { thinkingBudget: 0 } }
+          : {}),
+      };
+    }
 
-  const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    return fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": geminiApiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(180000),
+    });
   };
 
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || "";
-  if (!text) {
-    return null;
-  }
+  try {
+    let res = await sendGeminiRequest(true);
+    let errText = !res.ok ? await res.text().catch(() => "") : "";
 
-  return {
-    transcript: text,
-    providerUsed: "Google Gemini Video (YouTube URL)",
-  };
+    if (
+      res.status === 400 &&
+      /mediaResolution|thinkingConfig|mimeType/i.test(errText)
+    ) {
+      res = await sendGeminiRequest(false);
+      errText = !res.ok ? await res.text().catch(() => "") : "";
+    }
+
+    if (!res.ok) {
+      return {
+        status: "error",
+        httpStatus: res.status,
+        modelUsed: model,
+        errorMessage: formatGeminiErrorResponse(res.status, errText, model),
+      };
+    }
+
+    const data = (await res.json()) as {
+      promptFeedback?: { blockReason?: string };
+      candidates?: Array<{
+        finishReason?: string;
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+      }>;
+    };
+
+    const text =
+      data.candidates?.[0]?.content?.parts
+        ?.filter((p) => !p.thought && typeof p.text === "string")
+        .map((p) => p.text)
+        .join("")
+        .trim() || "";
+
+    if (!text) {
+      const blockReason = data.promptFeedback?.blockReason;
+      const finishReason = data.candidates?.[0]?.finishReason;
+      const reasonSuffix = blockReason
+        ? ` (bloqueio: ${blockReason})`
+        : finishReason
+        ? ` (motivo: ${finishReason})`
+        : "";
+      return {
+        status: "error",
+        httpStatus: res.status,
+        modelUsed: model,
+        errorMessage: `O Google Gemini (${model}) não retornou texto para este vídeo${reasonSuffix}.`,
+      };
+    }
+
+    return {
+      status: "ok",
+      transcript: text,
+      providerUsed: "Google Gemini Video (YouTube URL)",
+      modelUsed: model,
+    };
+  } catch (err) {
+    const isTimeout =
+      err instanceof Error &&
+      (err.name === "AbortError" ||
+        err.name === "TimeoutError" ||
+        /timeout|aborted/i.test(err.message));
+
+    return {
+      status: "error",
+      modelUsed: model,
+      errorMessage: isTimeout
+        ? `Tempo limite excedido ao processar o vídeo via Google Gemini (${model}). Vídeos muito longos podem exigir mais tempo ou envio em áudio MP3.`
+        : `Falha de comunicação com o Google Gemini (${model}): ${
+            err instanceof Error ? err.message.slice(0, 180) : "erro desconhecido"
+          }.`,
+    };
+  }
 }
 
 /**
@@ -702,20 +883,27 @@ export async function testTranscriptionConnection(
     );
   }
 
-  const model =
-    creds.effectiveModel || DEFAULT_TRANSCRIPTION_MODELS[provider];
+  const model = resolveSafeModelForProvider(provider, creds.effectiveModel);
 
   if (provider === "gemini") {
     const baseUrl = (
       creds.effectiveBaseUrl || "https://generativelanguage.googleapis.com/v1beta"
     ).replace(/\/+$/, "");
-    const res = await fetch(`${baseUrl}/models`, {
-      headers: { "x-goog-api-key": apiKey },
-      signal: AbortSignal.timeout(10000),
-    });
+    const res = await fetch(
+      `${baseUrl}/models/${encodeURIComponent(model)}`,
+      {
+        headers: { "x-goog-api-key": apiKey },
+        signal: AbortSignal.timeout(10000),
+      }
+    );
     if (!res.ok) {
+      if (res.status === 404) {
+        throw new Error(
+          `Modelo Gemini "${model}" não encontrado (HTTP 404). Deixe o campo Modelo em branco para usar "${DEFAULT_TRANSCRIPTION_MODELS.gemini}".`
+        );
+      }
       throw new Error(
-        `A API do Google Gemini recusou a chave configurada (HTTP ${res.status}).`
+        `A API do Google Gemini recusou a chave ou modelo configurado (HTTP ${res.status}).`
       );
     }
   } else {

@@ -629,3 +629,13 @@ A contratação de planos no Asaas deve ser feita gerando a assinatura (`POST /v
 - Enum `CouponBillingCycle` (`MONTHLY`, `YEARLY`, `BOTH`) no campo `Coupon.billingCycle` com `@default(BOTH)` para retrocompatibilidade.
 - `CouponService.validateCouponForTarget` valida estritamente o ciclo de pagamento (`YEARLY_CYCLE_ONLY` / `MONTHLY_CYCLE_ONLY`), registra rejeições em `SystemErrorLog` (`module: "BILLING"`) e calcula o desconto sobre `calculateAnnualPlanPrice(monthlyPrice, annualDiscountPercent)` quando `billingCycle === "YEARLY"`.
 - No Backoffice (`/backoffice/coupons`), a validação de sanidade financeira e o simulador em tempo real respeitam o ciclo escolhido (`MONTHLY`, `YEARLY` ou `BOTH`).
+
+
+# Política Permanente de Migrations Prisma & Segurança de Produção
+
+- **Migration versionada obrigatória**: Toda alteração em `prisma/schema.prisma` (tabelas, colunas, enums, índices, constraints ou FKs) deve gerar e versionar um arquivo `prisma/migrations/<timestamp>_<descricao>/migration.sql`. Nunca concluir tasks usando apenas `npx prisma db push`.
+- **Produção protegida (`.env` aponta para `newssite` em produção)**:
+  - Aplicar schema em produção exclusivamente via `npx prisma migrate deploy`.
+  - **Proibido** rodar `npx prisma db seed`, `npm run db:seed`, `npx prisma migrate dev`, `npx prisma db push` ou `npx prisma migrate reset` contra produção.
+  - Sempre validar zero drift após qualquer mudança com `npx prisma migrate status` e `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` (`0` = sem divergências).
+- **Histórico legado pré-2026-10**: As 14 tabelas/8 enums iniciais de Afiliados e Billing Asaas foram criadas originalmente via `db push` antes de 2026-10-06 e já existem em produção, mas não constam nas 15 migrations antigas; a migration `20261121164000_add_woocommerce_coupons_plan_history_antifraud_and_indexes` consolidou e aplicou todo o delta das Phases 37–43 em produção.

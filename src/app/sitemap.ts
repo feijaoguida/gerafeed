@@ -13,6 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/para-agencias",
     "/para-portais-de-noticias",
     "/blog",
+    "/contato",
   ];
 
   const staticEntries: MetadataRoute.Sitemap = landingPages.map((path) => ({
