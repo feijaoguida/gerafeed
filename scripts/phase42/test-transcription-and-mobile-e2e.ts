@@ -33,6 +33,7 @@ import {
 import { splitTranscriptSemantically } from "@/lib/ai/chunking";
 import { generateLongArticleWithMapReduce } from "@/lib/ai/long-content-pipeline";
 import type { AIProvider } from "@/lib/ai/types";
+import { formatAiProviderErrorForUser } from "@/lib/ai/error-formatter";
 import { sanitizeHtml } from "@/lib/security/sanitize-html";
 import { ResolverError, SSRFSecurityError } from "@/lib/affiliate/ssrf";
 
@@ -637,8 +638,66 @@ async function runScenario4TranscriptToArticle4Levels() {
   assert.equal(mapReduceResult.coverageStatus, "COMPLETE");
   assert.ok(mapReduceResult.article.content.includes("<h2>Impacto Econômico</h2>"));
 
+  // 5. Test AI provider error translation & safety masking
+  const inFlight402 = formatAiProviderErrorForUser(
+    new Error(
+      'Erro na API OpenAI-Compatible (402): {"error":{"message":"This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.","code":402}}'
+    )
+  );
+  assert.equal(inFlight402?.statusCode, 402);
+  assert.ok(
+    inFlight402?.message.includes("créditos") &&
+      inFlight402?.message.includes("em andamento"),
+    "OpenRouter 402 in-flight error must return clear Portuguese message"
+  );
+
+  const regular402 = formatAiProviderErrorForUser(
+    new Error("Erro na API OpenAI-Compatible (402): Insufficient credits")
+  );
+  assert.equal(regular402?.statusCode, 402);
+  assert.ok(regular402?.message.includes("Créditos insuficientes"));
+
+  const rate429 = formatAiProviderErrorForUser(
+    new Error("Erro na API OpenAI-Compatible (429): Too many requests")
+  );
+  assert.equal(rate429?.statusCode, 429);
+
+  const auth401 = formatAiProviderErrorForUser(
+    new Error("Erro na API OpenAI (401): Incorrect API key provided")
+  );
+  assert.equal(auth401?.statusCode, 401);
+
+  const prismaInternal = formatAiProviderErrorForUser(
+    new Error("PrismaClientKnownRequestError: relation does not exist")
+  );
+  assert.equal(
+    prismaInternal,
+    null,
+    "Internal Prisma/DB errors must return null so handleApiError masks them"
+  );
+
+  const pollinationsRawLimit = formatAiProviderErrorForUser(
+    new Error(
+      'Erro ao gerar imagem na Pollinations.ai (HTTP 402): {"status":402,"success":false,"error":{"code":"FREE_LIMIT","message":"Free limit reached: 1 image every 45 seconds per IP. Retry after 14s, or get unlimited images with a Pollinations API key"}}'
+    )
+  );
+  assert.equal(pollinationsRawLimit?.statusCode, 429);
+  assert.ok(
+    pollinationsRawLimit?.message.includes("sem limite") &&
+      pollinationsRawLimit?.message.includes("14s"),
+    "Pollinations FREE_LIMIT error must surface sem limite message with retry seconds"
+  );
+
+  const pollinationsFormattedMsg =
+    "Limite gratuito de geração de imagens da Pollinations.ai atingido (sem limite disponível no momento). Aguarde 14s e tente novamente, ou configure outro provedor de imagens em Configurações > Inteligência Artificial > Imagens.";
+  const pollinationsPassThrough = formatAiProviderErrorForUser(
+    new Error(pollinationsFormattedMsg)
+  );
+  assert.equal(pollinationsPassThrough?.statusCode, 429);
+  assert.equal(pollinationsPassThrough?.message, pollinationsFormattedMsg);
+
   console.log(
-    "  -> Cenário 4 PASS (5 modos + Resumo Curto/Médio/Longo, Semantic Chunking, Map-Reduce e sanitizeHtml validados)."
+    "  -> Cenário 4 PASS (5 modos + Resumo Curto/Médio/Longo, Semantic Chunking, Map-Reduce, formatAiProviderErrorForUser e sanitizeHtml validados)."
   );
 }
 

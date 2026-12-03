@@ -7,6 +7,7 @@ import { handleApiError } from "@/lib/errors/service";
 import { validateSafeRemoteUrl } from "@/lib/affiliate/ssrf";
 import {
   processArticleWithAi,
+  formatAiProviderErrorForUser,
   isValidCompletionLevel,
   isValidSummaryLength,
   CompletionLevel,
@@ -376,10 +377,12 @@ export async function POST(request: Request) {
           }
         }
       } catch (imgErr) {
+        const formattedImgErr = formatAiProviderErrorForUser(imgErr);
         imageGenerationWarning =
-          imgErr instanceof Error
+          formattedImgErr?.message ||
+          (imgErr instanceof Error
             ? imgErr.message
-            : "Não foi possível gerar a foto por IA agora; você pode gerá-la na tela de revisão.";
+            : "Não foi possível gerar a foto por IA agora; você pode gerá-la na tela de revisão.");
       }
     }
 
@@ -404,18 +407,13 @@ export async function POST(request: Request) {
       imageGenerationWarning,
     });
   } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.name === "TimeoutError" ||
-        error.name === "AbortError" ||
-        error.message.toLowerCase().includes("timed out") ||
-        error.message.toLowerCase().includes("due to timeout"))
-    ) {
+    const formattedAiErr = formatAiProviderErrorForUser(error);
+    if (formattedAiErr) {
       return handleApiError(error, request, {
         module: "AI",
         screen: "Criação Manual de Matéria / Pauta",
-        userFacingMessage:
-          "O provedor de IA excedeu o tempo limite nesta etapa. Para entrevistas ou vídeos muito longos com modelos gratuitos lentos, experimente usar o modo Resumo (Curto/Médio) ou um modelo mais rápido em Configurações > IA.",
+        statusCode: formattedAiErr.statusCode,
+        userFacingMessage: formattedAiErr.message,
       });
     }
 

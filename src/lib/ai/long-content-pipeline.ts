@@ -72,7 +72,12 @@ async function runPromptWithRetry(
   provider: AIProvider,
   systemPrompt: string,
   userPrompt: string,
-  options?: { temperature?: number; timeoutMs?: number; retries?: number }
+  options?: {
+    temperature?: number;
+    timeoutMs?: number;
+    retries?: number;
+    maxTokens?: number;
+  }
 ): Promise<string> {
   const maxRetries = options?.retries ?? 2;
   let lastError: unknown = null;
@@ -83,6 +88,7 @@ async function runPromptWithRetry(
         return await provider.completePrompt(systemPrompt, userPrompt, {
           temperature: options?.temperature ?? 0.4,
           timeoutMs: options?.timeoutMs ?? 120000,
+          maxTokens: options?.maxTokens,
         });
       }
       // Fallback for providers implementing only generateArticle
@@ -95,10 +101,21 @@ async function runPromptWithRetry(
       return JSON.stringify(fallback);
     } catch (err) {
       lastError = err;
-      if (attempt < maxRetries) {
-        const delayMs = 1200 * (attempt + 1);
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const isInFlight402 =
+        /\b402\b/.test(errMsg) && /in-flight/i.test(errMsg);
+      const isNonRetryable =
+        /\b(401|403|404)\b/.test(errMsg) ||
+        (/\b402\b/.test(errMsg) && !isInFlight402);
+
+      if (isNonRetryable || attempt >= maxRetries) {
+        break;
       }
+
+      const delayMs = isInFlight402
+        ? 3000 * (attempt + 1)
+        : 1200 * (attempt + 1);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
 
@@ -202,6 +219,7 @@ ${chunk.content}
   const raw = await runPromptWithRetry(provider, systemPrompt, userPrompt, {
     temperature: 0.25,
     timeoutMs: 90000,
+    maxTokens: 2500,
   });
 
   try {
@@ -319,6 +337,7 @@ ${JSON.stringify(items)}`;
   const raw = await runPromptWithRetry(provider, systemPrompt, userPrompt, {
     temperature: 0.25,
     timeoutMs: 120000,
+    maxTokens: 3000,
   });
 
   const parsed = parseAIJsonResponse<Record<string, unknown>>(raw);
@@ -418,6 +437,7 @@ ${JSON.stringify(consolidated)}`;
   const raw = await runPromptWithRetry(provider, systemPrompt, userPrompt, {
     temperature: 0.35,
     timeoutMs: 90000,
+    maxTokens: 2000,
   });
 
   try {
@@ -518,6 +538,7 @@ ${JSON.stringify(input.categories)}`;
   const raw = await runPromptWithRetry(provider, systemPrompt, userPrompt, {
     temperature: 0.55,
     timeoutMs: 120000,
+    maxTokens: 6000,
   });
 
   const parsed = parseAIJsonResponse<Record<string, unknown>>(raw);
@@ -585,6 +606,7 @@ ${JSON.stringify(consolidated.factsAndNumbers)}`;
     const raw = await runPromptWithRetry(provider, systemPrompt, userPrompt, {
       temperature: 0.2,
       timeoutMs: 90000,
+      maxTokens: 1500,
     });
     const parsed = parseAIJsonResponse<Record<string, unknown>>(raw);
     const status =
@@ -655,6 +677,7 @@ ${JSON.stringify(consolidated.contentUnits.slice(0, 20))}`;
     const raw = await runPromptWithRetry(provider, systemPrompt, userPrompt, {
       temperature: 0.3,
       timeoutMs: 120000,
+      maxTokens: 6000,
     });
     const parsed = parseAIJsonResponse<Record<string, unknown>>(raw);
     return {
@@ -713,9 +736,11 @@ export async function generateLongArticleWithMapReduce(params: {
     `Analisando ${chunks.length} blocos da transcrição (Map)...`,
     60
   );
+  const mapConcurrency =
+    isFreeModel || provider.name === "OpenAI-Compatible" ? 1 : MAP_CONCURRENCY;
   const chunkAnalyses = await mapWithConcurrency(
     chunks,
-    isFreeModel ? 2 : MAP_CONCURRENCY,
+    mapConcurrency,
     (chunk) =>
       analyzeChunk(provider, chunk, chunks.length, mode, input.originalTitle)
   );

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionWorkspaceId } from "@/lib/workspace";
 import { getConfig } from "@/lib/config";
 import { handleApiError } from "@/lib/errors/service";
+import { formatAiProviderErrorForUser } from "@/lib/ai";
 import {
   ImageSettingsStored,
   ImageGenerationService,
@@ -90,11 +91,14 @@ export async function POST(
     });
   } catch (error) {
     const resolvedParams = await params;
+    const formattedErr = formatAiProviderErrorForUser(error);
     return handleApiError(error, request, {
       module: "AI",
       screen: "Artigos / Geração de Imagem IA",
       query: { articleId: resolvedParams.id },
-      userFacingMessage: "Erro ao gerar imagem para a notícia com IA",
+      statusCode: formattedErr?.statusCode,
+      userFacingMessage:
+        formattedErr?.message || "Erro ao gerar imagem para a notícia com IA",
     });
   }
 }

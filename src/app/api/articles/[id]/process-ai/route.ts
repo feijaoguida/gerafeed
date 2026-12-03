@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   processArticleWithAi,
   applyAiResultToArticle,
+  formatAiProviderErrorForUser,
   isValidCompletionLevel,
   CompletionLevel,
 } from "@/lib/ai";
@@ -109,10 +110,15 @@ export async function POST(
             }
             controller.close();
           } catch (streamErr) {
+            const formattedStreamErr = formatAiProviderErrorForUser(streamErr);
             sendEvent({
               step: "error",
               progress: 100,
-              message: streamErr instanceof Error ? streamErr.message : "Erro no processamento da notícia com IA",
+              message:
+                formattedStreamErr?.message ||
+                (streamErr instanceof Error
+                  ? streamErr.message
+                  : "Erro no processamento da notícia com IA"),
             });
             controller.close();
           }
@@ -140,11 +146,14 @@ export async function POST(
     return NextResponse.json(result);
   } catch (error) {
     const resolvedParams = await params;
+    const formattedAiErr = formatAiProviderErrorForUser(error);
     return handleApiError(error, request, {
       module: "AI",
       screen: "Artigos / Processamento IA",
       query: { articleId: resolvedParams.id },
-      userFacingMessage: "Erro ao processar notícia com IA",
+      statusCode: formattedAiErr?.statusCode,
+      userFacingMessage:
+        formattedAiErr?.message || "Erro ao processar notícia com IA",
     });
   }
 }

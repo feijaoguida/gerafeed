@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSessionWorkspaceId } from "@/lib/workspace";
 import { ImageGenerationService } from "@/lib/images";
+import { formatAiProviderErrorForUser } from "@/lib/ai";
 
 export async function POST() {
   try {
@@ -30,16 +31,18 @@ export async function POST() {
     });
   } catch (error) {
     console.error("POST /api/images/test error:", error);
+    const formattedErr = formatAiProviderErrorForUser(error);
     const message =
-      error instanceof Error
+      formattedErr?.message ||
+      (error instanceof Error
         ? error.message
-        : "Erro ao testar geração de imagem com o provedor configurado.";
+        : "Erro ao testar geração de imagem com o provedor configurado.");
     return NextResponse.json(
       {
         success: false,
         error: message,
       },
-      { status: 400 }
+      { status: formattedErr?.statusCode || 400 }
     );
   }
 }

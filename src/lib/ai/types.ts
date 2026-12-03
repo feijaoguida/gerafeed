@@ -96,7 +96,7 @@ export interface AIProvider {
   completePrompt?(
     systemPrompt: string,
     userPrompt: string,
-    options?: { temperature?: number; timeoutMs?: number }
+    options?: { temperature?: number; timeoutMs?: number; maxTokens?: number }
   ): Promise<string>;
   testConnection(): Promise<AIConnectionResult>;
 }

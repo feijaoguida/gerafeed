@@ -102,7 +102,7 @@ export class OpenAICompatibleProvider implements AIProvider {
   async completePrompt(
     systemPrompt: string,
     userPrompt: string,
-    options?: { temperature?: number; timeoutMs?: number }
+    options?: { temperature?: number; timeoutMs?: number; maxTokens?: number }
   ): Promise<string> {
     const cleanBaseUrl = this.baseUrl.replace(/\/+$/, "");
     const endpoint = cleanBaseUrl.endsWith("/chat/completions")
@@ -129,6 +129,11 @@ export class OpenAICompatibleProvider implements AIProvider {
         temperature: options?.temperature ?? 0.7,
         stream: true,
       };
+      if (typeof options?.maxTokens === "number" && options.maxTokens > 0) {
+        payload.max_tokens = options.maxTokens;
+      } else if (isOpenRouter) {
+        payload.max_tokens = 4096;
+      }
       if (includeReasoningOff) {
         payload.reasoning = { enabled: false };
       }

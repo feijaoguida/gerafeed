@@ -1,4 +1,5 @@
 export * from "./types";
+export * from "./error-formatter";
 export * from "./manual-prompts";
 export * from "./chunking";
 export * from "./long-content-pipeline";

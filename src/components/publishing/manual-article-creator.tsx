@@ -484,9 +484,14 @@ export function ManualArticleCreator({
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error || "Erro ao criar a matéria.");
+        throw new Error(
+          data.error ||
+            (res.status === 504
+              ? "Tempo limite excedido ao processar a matéria. Tente novamente ou use o modo Resumo Curto/Médio."
+              : "Erro ao criar a matéria.")
+        );
       }
 
       trackEvent("article_generated", {
@@ -503,11 +508,15 @@ export function ManualArticleCreator({
         router.push("/articles");
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : "Erro ao criar a matéria."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Erro ao criar a matéria.";
+      setErrorMessage(msg);
+      toast.error(msg);
       setIsSubmitting(false);
       setIsSavingDraftOnly(false);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     }
   };
 
@@ -549,7 +558,7 @@ export function ManualArticleCreator({
         });
       }
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(
           data.error || "Não foi possível transcrever o conteúdo."
@@ -608,11 +617,15 @@ export function ManualArticleCreator({
         "Transcrição preenchida no texto base! Você pode editar qualquer detalhe antes de criar a matéria."
       );
     } catch (err) {
-      setErrorMessage(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Erro ao transcrever o conteúdo enviado."
-      );
+          : "Erro ao transcrever o conteúdo enviado.";
+      setErrorMessage(msg);
+      toast.error(msg);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } finally {
       setIsTranscribing(false);
     }
@@ -770,15 +783,23 @@ export function ManualArticleCreator({
         <Alert variant="destructive" onClose={() => setErrorMessage(null)}>
           <div className="space-y-1.5">
             <p>{errorMessage}</p>
-            {(errorMessage.includes("Configurações") ||
-              errorMessage.includes("provedor de IA")) && (
+            {/Áudio & Vídeo|Supadata|legendas|MP3/i.test(errorMessage) ? (
               <Link
                 href="/settings/ai?tab=audio"
                 className="inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2 hover:opacity-80"
               >
                 Configurar chave na aba Áudio & Vídeo →
               </Link>
-            )}
+            ) : /Configurações|provedor de IA|Inteligência Artificial|créditos|modelo/i.test(
+                errorMessage
+              ) ? (
+              <Link
+                href="/settings/ai?tab=connection"
+                className="inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2 hover:opacity-80"
+              >
+                Abrir Configurações de IA (Texto) →
+              </Link>
+            ) : null}
           </div>
         </Alert>
       )}
