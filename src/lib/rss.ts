@@ -1,7 +1,22 @@
+import { gunzipSync } from "node:zlib";
 import Parser from "rss-parser";
 import { prisma } from "@/lib/prisma";
 import { scrapeArticleContent } from "@/lib/scraper";
 import { validateSafeRemoteUrl } from "@/lib/affiliate/ssrf";
+import {
+  discoverAlternateFeedUrls,
+  discoverWordPressApiRoot,
+  extractItemsFromHtmlListing,
+  isHtmlDocument,
+  parseWordPressPostsJson,
+} from "./rss-html-discovery";
+
+const RSS_FETCH_TIMEOUT_MS = 10000;
+const RSS_MAX_REDIRECTS = 5;
+const MIN_SUFFICIENT_DISCOVERED_ITEMS = 3;
+const RSS_USER_AGENT = "Mozilla/5.0 (compatible; NewsCurator/1.0)";
+const RSS_ACCEPT_HEADER =
+  "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, text/html;q=0.8, */*;q=0.7";
 
 
 export interface ExtractedRssItem {
@@ -74,45 +89,244 @@ function extractImageUrl(item: Parser.Item & CustomItem): string | null {
   return null;
 }
 
+function decodeXmlBuffer(rawBuffer: Buffer, contentType: string | null): string {
+  // Defensive gzip decompression in case a server sends raw gzip bytes without Content-Encoding
+  const buffer =
+    rawBuffer.length >= 2 && rawBuffer[0] === 0x1f && rawBuffer[1] === 0x8b
+      ? gunzipSync(rawBuffer)
+      : rawBuffer;
+
+  let charset = "utf-8";
+  const contentTypeMatch = contentType?.match(/charset\s*=\s*["']?([^"';\s]+)/i);
+  if (contentTypeMatch?.[1]) {
+    charset = contentTypeMatch[1].trim();
+  } else {
+    const headerSample = buffer.subarray(0, 256).toString("latin1");
+    const xmlEncodingMatch = headerSample.match(/<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i);
+    if (xmlEncodingMatch?.[1]) {
+      charset = xmlEncodingMatch[1].trim();
+    }
+  }
+
+  let decoded: string;
+  try {
+    decoded = new TextDecoder(charset).decode(buffer);
+  } catch {
+    decoded = new TextDecoder("utf-8").decode(buffer);
+  }
+
+  return decoded.replace(/^\uFEFF/, "");
+}
+
+interface RemoteDocument {
+  text: string;
+  finalUrl: string;
+  contentType: string | null;
+}
+
+async function fetchRemoteDocument(
+  initialUrl: string,
+  acceptHeader: string = RSS_ACCEPT_HEADER
+): Promise<RemoteDocument> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), RSS_FETCH_TIMEOUT_MS);
+
+  try {
+    let currentUrl = initialUrl;
+
+    for (let redirectCount = 0; redirectCount <= RSS_MAX_REDIRECTS; redirectCount++) {
+      await validateSafeRemoteUrl(currentUrl);
+
+      const response = await fetch(currentUrl, {
+        method: "GET",
+        headers: {
+          "User-Agent": RSS_USER_AGENT,
+          Accept: acceptHeader,
+        },
+        redirect: "manual",
+        signal: controller.signal,
+      });
+
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("location");
+        await response.body?.cancel().catch(() => {});
+
+        if (!location) {
+          throw new Error(`Status code ${response.status}`);
+        }
+        if (redirectCount === RSS_MAX_REDIRECTS) {
+          throw new Error("Too many redirects");
+        }
+
+        currentUrl = new URL(location, currentUrl).toString();
+        continue;
+      }
+
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new Error(`Status code ${response.status}`);
+      }
+
+      const rawBuffer = Buffer.from(await response.arrayBuffer());
+      const contentType = response.headers.get("content-type");
+      return {
+        text: decodeXmlBuffer(rawBuffer, contentType),
+        finalUrl: currentUrl,
+        contentType,
+      };
+    }
+
+    throw new Error("Too many redirects");
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function normalizeParsedFeed(
+  feed: Parser.Output<CustomItem>,
+  sourceId: string
+): ExtractedRssItem[] {
+  const items: ExtractedRssItem[] = [];
+
+  for (const item of feed.items) {
+    const link = item.link || item.guid;
+    const title = item.title;
+
+    if (!link || !title) continue;
+
+    const rawDescription =
+      item.contentSnippet || item.summary || item.content || item.description || "";
+    // Strip HTML tags for clean description if needed
+    const cleanDescription = rawDescription.replace(/<[^>]*>/g, "").trim() || null;
+
+    let publishedAt: Date | null = null;
+    if (item.isoDate) {
+      publishedAt = new Date(item.isoDate);
+    } else if (item.pubDate) {
+      publishedAt = new Date(item.pubDate);
+    }
+
+    const imageUrl = extractImageUrl(item);
+
+    items.push({
+      originalUrl: link.trim(),
+      originalTitle: title.trim(),
+      originalDescription: cleanDescription,
+      originalImageUrl: imageUrl,
+      originalPublishedAt: publishedAt && !isNaN(publishedAt.getTime()) ? publishedAt : null,
+      sourceId,
+    });
+  }
+
+  return items;
+}
+
+async function tryParseRssFeedUrl(
+  feedUrl: string,
+  sourceId: string
+): Promise<ExtractedRssItem[]> {
+  try {
+    const doc = await fetchRemoteDocument(feedUrl);
+    if (isHtmlDocument(doc.text, doc.contentType)) {
+      return [];
+    }
+    const feed = await parser.parseString(doc.text);
+    return normalizeParsedFeed(feed, sourceId);
+  } catch (error) {
+    console.warn(`[RSS] Falha ao ler feed descoberto em ${feedUrl}:`, error);
+    return [];
+  }
+}
+
+async function discoverItemsFromHtmlPage(
+  html: string,
+  finalUrl: string,
+  sourceId: string
+): Promise<ExtractedRssItem[]> {
+  let bestItems: ExtractedRssItem[] = [];
+  const triedFeedUrls = new Set<string>();
+
+  // Layer 1: RSS/Atom <link rel="alternate"> auto-discovery
+  const feedUrls = discoverAlternateFeedUrls(html, finalUrl).slice(0, 2);
+  for (const feedUrl of feedUrls) {
+    triedFeedUrls.add(feedUrl);
+    const items = await tryParseRssFeedUrl(feedUrl, sourceId);
+    if (items.length > bestItems.length) {
+      bestItems = items;
+    }
+    if (bestItems.length >= MIN_SUFFICIENT_DISCOVERED_ITEMS) {
+      return bestItems;
+    }
+  }
+
+  // Layer 2: WordPress REST API (api.w.org)
+  const wpApiRoot = discoverWordPressApiRoot(html, finalUrl);
+  if (wpApiRoot) {
+    try {
+      const wpPostsUrl = `${wpApiRoot.replace(/\/+$/, "")}/wp/v2/posts?per_page=15&_embed`;
+      const wpDoc = await fetchRemoteDocument(wpPostsUrl, "application/json");
+      const wpItems = parseWordPressPostsJson(wpDoc.text, sourceId);
+      if (wpItems.length > bestItems.length) {
+        bestItems = wpItems;
+      }
+      if (bestItems.length >= MIN_SUFFICIENT_DISCOVERED_ITEMS) {
+        return bestItems;
+      }
+    } catch (error) {
+      console.warn(`[RSS] Falha ao consultar WP REST API em ${wpApiRoot}:`, error);
+    }
+  }
+
+  // Layer 3: Generic HTML listing extraction
+  const htmlItems = extractItemsFromHtmlListing(html, finalUrl, sourceId);
+  if (htmlItems.length > bestItems.length) {
+    bestItems = htmlItems;
+  }
+  if (bestItems.length >= MIN_SUFFICIENT_DISCOVERED_ITEMS) {
+    return bestItems;
+  }
+
+  // Layer 4: Root origin /feed/ fallback for subpages/multisite portals
+  if (bestItems.length === 0) {
+    try {
+      const parsedFinal = new URL(finalUrl);
+      if (parsedFinal.pathname !== "/") {
+        const rootFeedUrl = new URL("/feed/", parsedFinal.origin).toString();
+        if (!triedFeedUrls.has(rootFeedUrl)) {
+          const rootItems = await tryParseRssFeedUrl(rootFeedUrl, sourceId);
+          if (rootItems.length > bestItems.length) {
+            bestItems = rootItems;
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed finalUrl
+    }
+  }
+
+  return bestItems;
+}
+
 /**
- * Reads and parses an RSS feed URL, returning normalized items.
+ * Reads and parses an RSS/Atom feed URL or news listing page, returning normalized items.
  */
 export async function parseFeedUrl(url: string, sourceId: string): Promise<ExtractedRssItem[]> {
   try {
-    await validateSafeRemoteUrl(url);
-    const feed = await parser.parseURL(url);
-    const items: ExtractedRssItem[] = [];
+    const doc = await fetchRemoteDocument(url);
 
-    for (const item of feed.items) {
-      const link = item.link || item.guid;
-      const title = item.title;
-
-      if (!link || !title) continue;
-
-      const rawDescription = item.contentSnippet || item.summary || item.content || item.description || "";
-      // Strip HTML tags for clean description if needed
-      const cleanDescription = rawDescription.replace(/<[^>]*>/g, "").trim() || null;
-
-      let publishedAt: Date | null = null;
-      if (item.isoDate) {
-        publishedAt = new Date(item.isoDate);
-      } else if (item.pubDate) {
-        publishedAt = new Date(item.pubDate);
-      }
-
-      const imageUrl = extractImageUrl(item);
-
-      items.push({
-        originalUrl: link.trim(),
-        originalTitle: title.trim(),
-        originalDescription: cleanDescription,
-        originalImageUrl: imageUrl,
-        originalPublishedAt: publishedAt && !isNaN(publishedAt.getTime()) ? publishedAt : null,
-        sourceId,
-      });
+    if (isHtmlDocument(doc.text, doc.contentType)) {
+      return await discoverItemsFromHtmlPage(doc.text, doc.finalUrl, sourceId);
     }
 
-    return items;
+    try {
+      const feed = await parser.parseString(doc.text);
+      return normalizeParsedFeed(feed, sourceId);
+    } catch (parseError) {
+      if (/<html\b|<head\b|<body\b|<article\b|<link\b/i.test(doc.text)) {
+        return await discoverItemsFromHtmlPage(doc.text, doc.finalUrl, sourceId);
+      }
+      throw parseError;
+    }
   } catch (error) {
     console.error(`Error parsing RSS feed at ${url}:`, error);
     // Return empty array so an error in one feed doesn't break all other feeds

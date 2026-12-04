@@ -37,6 +37,28 @@ export interface UpdateArticlePayload {
   products?: AttachProductItemInput[];
 }
 
+const ARTICLE_WITH_RELATIONS_INCLUDE = {
+  source: true,
+  wordpressSite: true,
+  suggestedCategory: true,
+  category: true,
+  articleProducts: {
+    orderBy: { position: "asc" as const },
+    include: {
+      product: {
+        include: {
+          category: true,
+          offers: {
+            where: { status: "ACTIVE" as const },
+            orderBy: { price: "asc" as const },
+          },
+        },
+      },
+      offer: true,
+    },
+  },
+} satisfies Prisma.ArticleInclude;
+
 export class ArticlePersistenceService {
   /**
    * Atomically validates and persists article edits, reconciling canonicalContent,
@@ -51,12 +73,27 @@ export class ArticlePersistenceService {
       throw new AffiliateContentError("Faça login para continuar.", 401);
     }
 
-    // 1. Fetch existing article in tenant workspace
+    const hasContentUpdate =
+      payload.content !== undefined || payload.canonicalContent !== undefined;
+    const explicitItems = payload.items || payload.products;
+    const hasExplicitItems = Boolean(explicitItems && explicitItems.length > 0);
+
+    // 1. Fetch only required columns of existing article in tenant workspace
     const existing = await prisma.article.findFirst({
       where: { id: articleId, workspaceId },
-      include: {
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        status: true,
+        needsRepublish: true,
+        ...(hasContentUpdate ? { content: true } : {}),
+        ...(hasContentUpdate || hasExplicitItems ? { canonicalContent: true } : {}),
         articleProducts: {
           orderBy: { position: "asc" },
+          select: {
+            productId: true,
+          },
         },
       },
     });
@@ -65,152 +102,178 @@ export class ArticlePersistenceService {
       throw new AffiliateContentError("Notícia não encontrada no workspace.", 404);
     }
 
-    // 2. Parse and normalize CanonicalDocument & editor content
+    const existingContent = "content" in existing ? existing.content : null;
+    const existingCanonicalContent =
+      "canonicalContent" in existing ? existing.canonicalContent : null;
+
     let doc: CanonicalDocument | null = null;
-    let effectiveContent = payload.content !== undefined ? payload.content : existing.content || "";
+    let effectiveContent =
+      payload.content !== undefined ? payload.content : existingContent || "";
+    let unionProductIds: string[] = [];
 
-    if (payload.canonicalContent && typeof payload.canonicalContent === "object") {
-      try {
-        doc = CanonicalDocumentService.validateDocument(payload.canonicalContent);
-      } catch (err) {
-        throw new AffiliateContentError(
-          err instanceof Error ? err.message : "Documento canônico inválido.",
-          400
-        );
-      }
-    } else if (typeof payload.content === "string" && payload.content.includes("<!-- gerafeed-block:")) {
-      try {
-        doc = editorHtmlToDocument(payload.content);
-      } catch (err) {
-        throw new AffiliateContentError(
-          err instanceof Error ? err.message : "Conteúdo com blocos de afiliados inválido.",
-          400
-        );
-      }
-    } else if (existing.canonicalContent) {
-      try {
-        doc = CanonicalDocumentService.parse(existing.canonicalContent);
-        // If content was updated without block markers, reflect the plain text in canonical
-        if (typeof payload.content === "string") {
-          doc = editorHtmlToDocument(payload.content);
+    // Steps 2-6: Only parse/validate canonical content & affiliate products when content or items change
+    if (hasContentUpdate || hasExplicitItems) {
+      // 2. Parse and normalize CanonicalDocument & editor content
+      if (payload.canonicalContent && typeof payload.canonicalContent === "object") {
+        try {
+          doc = CanonicalDocumentService.validateDocument(payload.canonicalContent);
+        } catch (err) {
+          throw new AffiliateContentError(
+            err instanceof Error ? err.message : "Documento canônico inválido.",
+            400
+          );
         }
-      } catch {
-        doc = null;
+      } else if (
+        typeof payload.content === "string" &&
+        payload.content.includes("<!-- gerafeed-block:")
+      ) {
+        try {
+          doc = editorHtmlToDocument(payload.content);
+        } catch (err) {
+          throw new AffiliateContentError(
+            err instanceof Error ? err.message : "Conteúdo com blocos de afiliados inválido.",
+            400
+          );
+        }
+      } else if (existingCanonicalContent) {
+        try {
+          doc = CanonicalDocumentService.parse(existingCanonicalContent);
+          // If content was updated without block markers, reflect the plain text in canonical
+          if (typeof payload.content === "string") {
+            doc = editorHtmlToDocument(payload.content);
+          }
+        } catch {
+          doc = null;
+        }
       }
-    }
 
-    // Ensure content and canonicalContent remain synchronized
-    if (doc && payload.content === undefined) {
-      effectiveContent = documentToEditorHtml(doc);
-    }
-    effectiveContent = sanitizeHtml(effectiveContent);
-
-    // 3. Extract referenced products from the document
-    const referencedProductIds = doc ? CanonicalDocumentService.extractReferencedProductIds(doc) : [];
-
-    // 4. Validate AFFILIATE_MODULE entitlement
-    const hasModule = await BillingService.hasFeature(workspaceId, AFFILIATE_FEATURES.MODULE);
-
-    if (referencedProductIds.length > 0) {
-      if (!hasModule) {
-        throw new AffiliateContentError(
-          "O módulo de afiliados não está habilitado no seu plano.",
-          403
-        );
+      if (hasContentUpdate) {
+        // Ensure content and canonicalContent remain synchronized
+        if (doc && payload.content === undefined) {
+          effectiveContent = documentToEditorHtml(doc);
+        }
+        effectiveContent = sanitizeHtml(effectiveContent);
       }
-    }
 
-    // 5. Validate that all referenced Products and Offers belong to THIS Workspace
-    if (referencedProductIds.length > 0) {
-      const productsInDb = await prisma.product.findMany({
-        where: {
-          id: { in: referencedProductIds },
+      // 3. Extract referenced products from the document
+      const referencedProductIds = doc
+        ? CanonicalDocumentService.extractReferencedProductIds(doc)
+        : [];
+
+      // 4. Validate AFFILIATE_MODULE entitlement only when products are referenced
+      if (referencedProductIds.length > 0) {
+        const hasModule = await BillingService.hasFeature(
           workspaceId,
-        },
-        include: {
-          offers: {
-            where: { workspaceId },
-          },
-        },
-      });
-
-      if (productsInDb.length !== referencedProductIds.length) {
-        throw new AffiliateContentError(
-          "Um ou mais produtos referenciados não foram encontrados ou pertencem a outro workspace.",
-          404
+          AFFILIATE_FEATURES.MODULE
         );
-      }
+        if (!hasModule) {
+          throw new AffiliateContentError(
+            "O módulo de afiliados não está habilitado no seu plano.",
+            403
+          );
+        }
 
-      // Check explicit offers (if any)
-      for (const block of doc!.blocks) {
-        if (block.type === "PRODUCT_GROUP") {
-          for (const p of block.data.products) {
-            if (p.offerId) {
-              const prod = productsInDb.find((item) => item.id === p.productId);
-              const valid = prod?.offers.some((o) => o.id === p.offerId);
+        // 5. Validate that all referenced Products and Offers belong to THIS Workspace
+        const productsInDb = await prisma.product.findMany({
+          where: {
+            id: { in: referencedProductIds },
+            workspaceId,
+          },
+          include: {
+            offers: {
+              where: { workspaceId },
+            },
+          },
+        });
+
+        if (productsInDb.length !== referencedProductIds.length) {
+          throw new AffiliateContentError(
+            "Um ou mais produtos referenciados não foram encontrados ou pertencem a outro workspace.",
+            404
+          );
+        }
+
+        // Check explicit offers (if any)
+        for (const block of doc!.blocks) {
+          if (block.type === "PRODUCT_GROUP") {
+            for (const p of block.data.products) {
+              if (p.offerId) {
+                const prod = productsInDb.find((item) => item.id === p.productId);
+                const valid = prod?.offers.some((o) => o.id === p.offerId);
+                if (!valid) {
+                  throw new AffiliateContentError(
+                    `A oferta selecionada (${p.offerId}) não pertence ao produto informado ou ao workspace.`,
+                    409
+                  );
+                }
+              }
+            }
+          } else if (block.type === "PRODUCT_CARD" || block.type === "CTA") {
+            if (block.data.offerId && block.data.productId) {
+              const prod = productsInDb.find((item) => item.id === block.data.productId);
+              const valid = prod?.offers.some((o) => o.id === block.data.offerId);
               if (!valid) {
                 throw new AffiliateContentError(
-                  `A oferta selecionada (${p.offerId}) não pertence ao produto informado ou ao workspace.`,
+                  `A oferta selecionada (${block.data.offerId}) não pertence ao produto informado ou ao workspace.`,
                   409
                 );
               }
             }
           }
-        } else if (block.type === "PRODUCT_CARD" || block.type === "CTA") {
-          if (block.data.offerId && block.data.productId) {
-            const prod = productsInDb.find((item) => item.id === block.data.productId);
-            const valid = prod?.offers.some((o) => o.id === block.data.offerId);
-            if (!valid) {
-              throw new AffiliateContentError(
-                `A oferta selecionada (${block.data.offerId}) não pertence ao produto informado ou ao workspace.`,
-                409
-              );
-            }
-          }
         }
       }
+
+      // 6. Preserve Base Products vs. Manual Recommendations
+      let baseProductIds: string[] = [];
+      const existingMeta = (
+        existingCanonicalContent as { meta?: { baseProductIds?: string[] } } | null
+      )?.meta;
+
+      if (Array.isArray(existingMeta?.baseProductIds) && existingMeta.baseProductIds.length > 0) {
+        baseProductIds = existingMeta.baseProductIds;
+      } else if (existing.articleProducts.length > 0) {
+        // First save or legacy: initial articleProducts are the base products
+        baseProductIds = existing.articleProducts.map((p) => p.productId);
+      }
+
+      if (doc) {
+        doc.meta = {
+          ...doc.meta,
+          baseProductIds,
+        };
+      }
+
+      // Union of product relations: base products + active block occurrences
+      unionProductIds = Array.from(new Set([...baseProductIds, ...referencedProductIds]));
     }
-
-    // 6. Preserve Base Products vs. Manual Recommendations
-    let baseProductIds: string[] = [];
-    const existingMeta = (existing.canonicalContent as { meta?: { baseProductIds?: string[] } } | null)?.meta;
-
-    if (Array.isArray(existingMeta?.baseProductIds) && existingMeta.baseProductIds.length > 0) {
-      baseProductIds = existingMeta.baseProductIds;
-    } else if (existing.articleProducts.length > 0) {
-      // First save or legacy: initial articleProducts are the base products
-      baseProductIds = existing.articleProducts.map((p) => p.productId);
-    }
-
-    if (doc) {
-      doc.meta = {
-        ...doc.meta,
-        baseProductIds,
-      };
-    }
-
-    // Union of product relations: base products + active block occurrences
-    const unionProductIds = Array.from(new Set([...baseProductIds, ...referencedProductIds]));
 
     // 7. Check if published article requires republishing
     let needsRepublish = existing.needsRepublish;
     if (existing.status === "PUBLISHED") {
       const contentChanged =
-        (payload.content !== undefined && payload.content.trim() !== (existing.content || "").trim()) ||
-        (payload.title !== undefined && payload.title.trim() !== (existing.title || "").trim()) ||
-        (payload.summary !== undefined && payload.summary.trim() !== (existing.summary || "").trim());
+        (payload.content !== undefined &&
+          payload.content.trim() !== (existingContent || "").trim()) ||
+        (payload.title !== undefined &&
+          payload.title.trim() !== (existing.title || "").trim()) ||
+        (payload.summary !== undefined &&
+          payload.summary.trim() !== (existing.summary || "").trim());
 
       if (contentChanged) {
         needsRepublish = true;
       }
     }
 
-    // 8. Build dataToUpdate
+    // 8. Build dataToUpdate without rewriting untouched content/canonicalContent
     const dataToUpdate: Record<string, unknown> = {
-      content: effectiveContent,
-      canonicalContent: doc ? (doc as unknown as Prisma.InputJsonValue) : (existing.canonicalContent as Prisma.InputJsonValue | undefined),
       needsRepublish,
     };
+
+    if (hasContentUpdate) {
+      dataToUpdate.content = effectiveContent;
+    }
+    if (doc !== null && (hasContentUpdate || hasExplicitItems)) {
+      dataToUpdate.canonicalContent = doc as unknown as Prisma.InputJsonValue;
+    }
 
     if (typeof payload.title === "string") dataToUpdate.title = payload.title.trim();
     if (typeof payload.summary === "string") dataToUpdate.summary = payload.summary.trim();
@@ -244,99 +307,104 @@ export class ArticlePersistenceService {
     }
     if (typeof payload.aiScore === "number") dataToUpdate.aiScore = payload.aiScore;
 
-    // Optional explicit items passed in payload
-    const explicitItems = payload.items || payload.products;
+    // 9. Determine whether ArticleProduct relations actually need synchronization
+    let needsProductSync = false;
+    if (hasContentUpdate || hasExplicitItems) {
+      const existingProductIds = new Set(existing.articleProducts.map((p) => p.productId));
+      const unionProductIdSet = new Set(unionProductIds);
+      const hasProductsToDelete = existing.articleProducts.some(
+        (p) => !unionProductIdSet.has(p.productId)
+      );
+      const hasProductsToCreate = unionProductIds.some(
+        (id) => !existingProductIds.has(id)
+      );
+      needsProductSync = hasProductsToDelete || hasProductsToCreate || hasExplicitItems;
+    }
 
-    // 9. Execute persistence atomically inside transaction
-    return await prisma.$transaction(async (tx) => {
-      // Update article record
-      const updatedArticle = await tx.article.update({
+    // Fast path: single atomic update without interactive transaction when products are unchanged
+    if (!needsProductSync) {
+      return await prisma.article.update({
         where: { id: existing.id },
         data: dataToUpdate,
-        include: {
-          source: true,
-          wordpressSite: true,
-          suggestedCategory: true,
-          category: true,
-        },
+        include: ARTICLE_WITH_RELATIONS_INCLUDE,
       });
+    }
 
-      // Synchronize ArticleProduct relations
-      // A. Delete any relations whose product is neither in base products nor in current occurrences
-      await tx.articleProduct.deleteMany({
-        where: {
-          articleId: existing.id,
-          productId: { notIn: unionProductIds },
-        },
-      });
+    // Transactional path: sync Article and ArticleProduct relations atomically
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.article.update({
+          where: { id: existing.id },
+          data: dataToUpdate,
+          select: { id: true },
+        });
 
-      // B. Create missing relations for newly added occurrences or base products
-      const currentRelations = await tx.articleProduct.findMany({
-        where: { articleId: existing.id },
-      });
-      const currentLinkedIds = new Set(currentRelations.map((r) => r.productId));
+        // A. Delete any relations whose product is neither in base products nor in current occurrences
+        await tx.articleProduct.deleteMany({
+          where: {
+            articleId: existing.id,
+            productId: { notIn: unionProductIds },
+          },
+        });
 
-      let nextPosition = currentRelations.length;
-      for (const prodId of unionProductIds) {
-        if (!currentLinkedIds.has(prodId)) {
-          const explicit = explicitItems?.find((it) => it.productId === prodId);
-          await tx.articleProduct.create({
-            data: {
-              articleId: existing.id,
-              productId: prodId,
-              offerId: explicit?.offerId || null,
-              position: typeof explicit?.position === "number" ? explicit.position : nextPosition++,
-              badge: explicit?.badge?.trim() || null,
-              score: typeof explicit?.score === "number" ? explicit.score : null,
-              recommendation: explicit?.recommendation?.trim() || null,
-            },
+        // B. Batch-create missing relations for newly added occurrences or base products
+        if (unionProductIds.length > 0) {
+          const currentRelations = await tx.articleProduct.findMany({
+            where: { articleId: existing.id },
+            select: { productId: true },
           });
-        }
-      }
+          const currentLinkedIds = new Set(currentRelations.map((r) => r.productId));
 
-      // C. Update explicit item metadata if provided
-      if (explicitItems && explicitItems.length > 0) {
-        for (const item of explicitItems) {
-          if (unionProductIds.includes(item.productId)) {
-            await tx.articleProduct.updateMany({
-              where: {
+          let nextPosition = currentRelations.length;
+          const toCreate: Prisma.ArticleProductCreateManyInput[] = [];
+          for (const prodId of unionProductIds) {
+            if (!currentLinkedIds.has(prodId)) {
+              const explicit = explicitItems?.find((it) => it.productId === prodId);
+              toCreate.push({
                 articleId: existing.id,
-                productId: item.productId,
-              },
-              data: {
-                offerId: item.offerId || null,
-                position: typeof item.position === "number" ? item.position : undefined,
-                badge: item.badge !== undefined ? (item.badge?.trim() || null) : undefined,
-                score: typeof item.score === "number" ? item.score : undefined,
-                recommendation: item.recommendation !== undefined ? (item.recommendation?.trim() || null) : undefined,
-              },
-            });
+                productId: prodId,
+                offerId: explicit?.offerId || null,
+                position: typeof explicit?.position === "number" ? explicit.position : nextPosition++,
+                badge: explicit?.badge?.trim() || null,
+                score: typeof explicit?.score === "number" ? explicit.score : null,
+                recommendation: explicit?.recommendation?.trim() || null,
+              });
+            }
+          }
+
+          if (toCreate.length > 0) {
+            await tx.articleProduct.createMany({ data: toCreate });
           }
         }
-      }
 
-      // Fetch fresh articleProducts
-      const finalProducts = await tx.articleProduct.findMany({
-        where: { articleId: existing.id },
-        orderBy: { position: "asc" },
-        include: {
-          product: {
-            include: {
-              category: true,
-              offers: {
-                where: { status: "ACTIVE" },
-                orderBy: { price: "asc" },
-              },
-            },
-          },
-          offer: true,
-        },
-      });
+        // C. Update explicit item metadata if provided
+        if (explicitItems && explicitItems.length > 0) {
+          for (const item of explicitItems) {
+            if (unionProductIds.includes(item.productId)) {
+              await tx.articleProduct.updateMany({
+                where: {
+                  articleId: existing.id,
+                  productId: item.productId,
+                },
+                data: {
+                  offerId: item.offerId || null,
+                  position: typeof item.position === "number" ? item.position : undefined,
+                  badge: item.badge !== undefined ? (item.badge?.trim() || null) : undefined,
+                  score: typeof item.score === "number" ? item.score : undefined,
+                  recommendation: item.recommendation !== undefined ? (item.recommendation?.trim() || null) : undefined,
+                },
+              });
+            }
+          }
+        }
+      },
+      { maxWait: 10000, timeout: 30000 }
+    );
 
-      return {
-        ...updatedArticle,
-        articleProducts: finalProducts,
-      };
+    // Fetch fresh article with relations after transaction commits
+    return await prisma.article.findUniqueOrThrow({
+      where: { id: existing.id },
+      include: ARTICLE_WITH_RELATIONS_INCLUDE,
     });
   }
 }
