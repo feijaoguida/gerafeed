@@ -23,6 +23,87 @@ export function escapeHtmlText(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
+export interface StrippedImageResult {
+  buffer: Buffer;
+  contentType: string;
+  extension: string;
+}
+
+function inferMimeAndExtension(
+  formatOrContentType?: string
+): { contentType: string; extension: string } {
+  const lower = (formatOrContentType || "").toLowerCase();
+  if (lower.includes("png")) return { contentType: "image/png", extension: "png" };
+  if (lower.includes("webp")) return { contentType: "image/webp", extension: "webp" };
+  if (lower.includes("gif")) return { contentType: "image/gif", extension: "gif" };
+  return { contentType: "image/jpeg", extension: "jpg" };
+}
+
+/**
+ * Re-encodes raster images via sharp without calling .withMetadata(), stripping
+ * EXIF, IPTC, XMP, and embedded AI prompt JSON blobs (e.g. Pollinations Sana/FLUX).
+ */
+export async function stripImageMetadata(
+  inputBuffer: Buffer,
+  preferredContentType?: string
+): Promise<StrippedImageResult> {
+  const fallback = inferMimeAndExtension(preferredContentType);
+  if (!inputBuffer || inputBuffer.length === 0) {
+    return { buffer: inputBuffer, ...fallback };
+  }
+
+  try {
+    const metadata = await sharp(inputBuffer).metadata();
+    const format = (metadata.format || "").toLowerCase();
+
+    if (format === "png") {
+      const cleanedBuffer = await sharp(inputBuffer).rotate().png().toBuffer();
+      return { buffer: cleanedBuffer, contentType: "image/png", extension: "png" };
+    }
+
+    if (format === "webp") {
+      const cleanedBuffer = await sharp(inputBuffer)
+        .rotate()
+        .webp({ quality: 88 })
+        .toBuffer();
+      return { buffer: cleanedBuffer, contentType: "image/webp", extension: "webp" };
+    }
+
+    if (format === "jpeg" || format === "jpg") {
+      const cleanedBuffer = await sharp(inputBuffer)
+        .rotate()
+        .jpeg({ quality: 88 })
+        .toBuffer();
+      return { buffer: cleanedBuffer, contentType: "image/jpeg", extension: "jpg" };
+    }
+
+    return {
+      buffer: inputBuffer,
+      ...inferMimeAndExtension(format || preferredContentType),
+    };
+  } catch {
+    return { buffer: inputBuffer, ...fallback };
+  }
+}
+
+/**
+ * Strips EXIF/IPTC/XMP metadata from a base64 Data URI image string.
+ * Returns the original string safely if it is not a base64 image Data URI.
+ */
+export async function stripImageMetadataFromDataUri(dataUri: string): Promise<string> {
+  if (!dataUri || typeof dataUri !== "string") return dataUri;
+  const match = dataUri.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
+  if (!match) return dataUri;
+
+  try {
+    const inputBuffer = Buffer.from(match[2], "base64");
+    const cleaned = await stripImageMetadata(inputBuffer, match[1]);
+    return `data:${cleaned.contentType};base64,${cleaned.buffer.toString("base64")}`;
+  } catch {
+    return dataUri;
+  }
+}
+
 /**
  * Validates image binary buffer magic bytes/structure via sharp, strips metadata (CDR),
  * resizes to safe dimensions, and encodes as Data URI.

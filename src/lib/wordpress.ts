@@ -10,6 +10,7 @@ import { editorHtmlToDocument } from "@/lib/affiliate/editor-document";
 import { WordPressAffiliateRenderer } from "@/lib/publisher/wordpress-renderer";
 import { PublicationSyncService } from "@/lib/publisher/publication-sync";
 import { BillingService, AFFILIATE_FEATURES } from "@/lib/billing";
+import { stripImageMetadata } from "@/lib/imageProcessor";
 
 export interface WpCategory {
   id: number;
@@ -87,15 +88,116 @@ export interface UploadedWpMedia {
   sourceUrl: string | null;
 }
 
+export interface WpMediaMetadata {
+  portalName?: string | null;
+  label?: string | null;
+  title?: string | null;
+  altText?: string | null;
+  caption?: string | null;
+  description?: string | null;
+  filenameBase?: string | null;
+}
+
+function cleanMediaText(value?: string | null): string {
+  if (!value || typeof value !== "string") return "";
+  return value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function truncateAtWordBoundary(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const sliced = text.slice(0, maxChars);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (lastSpace > maxChars * 0.6 ? sliced.slice(0, lastSpace) : sliced).trim();
+}
+
+/**
+ * Generates an ASCII SEO-friendly filename base (without extension).
+ */
+export function slugifyMediaFilename(text: string, maxLength = 55): string {
+  const cleaned = cleanMediaText(text);
+  if (!cleaned) return "";
+  const slug = cleaned
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, maxLength)
+    .replace(/-+$/g, "");
+  return slug;
+}
+
+/**
+ * Builds clean editorial WordPress media metadata (label, portal name, caption, and SEO fields).
+ */
+export function buildWordPressMediaMetadata(input: {
+  articleTitle: string;
+  summary?: string | null;
+  seoTitle?: string | null;
+  seoDescription?: string | null;
+  seoFocusKeyword?: string | null;
+  portalName?: string | null;
+  sourceCreditName?: string | null;
+  selectedImage?: string | null;
+  isInline?: boolean;
+}): WpMediaMetadata {
+  const portalName = cleanMediaText(input.portalName) || "Portal";
+  const sourceCredit = cleanMediaText(input.sourceCreditName);
+
+  const label =
+    input.selectedImage === "AI_GENERATED"
+      ? "Imagem ilustrativa"
+      : sourceCredit
+      ? `Foto: ${sourceCredit}`
+      : "Divulgação";
+
+  const articleTitleClean = cleanMediaText(input.articleTitle);
+  const seoTitleClean = cleanMediaText(input.seoTitle);
+  const baseTitle = seoTitleClean || articleTitleClean || "Imagem da matéria";
+  const shortTitle = truncateAtWordBoundary(articleTitleClean || baseTitle, 105);
+
+  const rawCaption = `${label}: ${shortTitle} | ${portalName}`;
+  const caption = truncateAtWordBoundary(rawCaption, 165);
+
+  const focusKeyword = cleanMediaText(input.seoFocusKeyword);
+  const rawAlt =
+    focusKeyword && !baseTitle.toLowerCase().includes(focusKeyword.toLowerCase())
+      ? `${baseTitle} - ${focusKeyword}`
+      : baseTitle;
+  const altText = truncateAtWordBoundary(rawAlt, 125);
+
+  const descBase =
+    cleanMediaText(input.seoDescription) ||
+    cleanMediaText(input.summary) ||
+    baseTitle;
+  const description = descBase.toLowerCase().includes(portalName.toLowerCase())
+    ? descBase
+    : `${descBase} | ${portalName}`;
+
+  const filenameBase = slugifyMediaFilename(focusKeyword || baseTitle);
+
+  return {
+    portalName,
+    label,
+    title: baseTitle,
+    altText,
+    caption,
+    description,
+    filenameBase: filenameBase || null,
+  };
+}
+
 /**
  * Uploads an image (Data URI, local file in public/, or remote URL) to WordPress Media Library API (/wp-json/wp/v2/media).
+ * Strips EXIF/IPTC/XMP metadata before upload and applies clean editorial/SEO metadata on the WP attachment.
  * Returns { id, sourceUrl } on success or null on error.
  */
 export async function uploadMediaToWordPressWithUrl(
   config: Awaited<ReturnType<typeof getWordPressConfig>>,
   imageUrl: string,
   articleId: string,
-  suffix = ""
+  suffix = "",
+  mediaMetadata?: WpMediaMetadata
 ): Promise<UploadedWpMedia | null> {
   if (!imageUrl || typeof imageUrl !== "string") return null;
 
@@ -103,7 +205,6 @@ export async function uploadMediaToWordPressWithUrl(
     let imageBuffer: Buffer;
     const safeArticleId = path.basename(articleId).replace(/[^a-zA-Z0-9_-]/g, "");
     const safeSuffix = suffix ? `-${suffix.replace(/[^a-zA-Z0-9_-]/g, "")}` : "";
-    let filename = `article-media-${safeArticleId}${safeSuffix}.jpg`;
     let contentType = "image/jpeg";
 
     if (imageUrl.startsWith("data:")) {
@@ -112,8 +213,6 @@ export async function uploadMediaToWordPressWithUrl(
       if (match) {
         contentType = match[1];
         imageBuffer = Buffer.from(match[2], "base64");
-        const ext = contentType.split("/")[1]?.replace("jpeg", "jpg") || "png";
-        filename = `article-media-${safeArticleId}${safeSuffix}.${ext}`;
       } else {
         console.warn(`Invalid data URI format for article ${articleId}`);
         return null;
@@ -131,7 +230,6 @@ export async function uploadMediaToWordPressWithUrl(
         return null;
       }
       imageBuffer = await fs.promises.readFile(resolvedLocalPath);
-      filename = path.basename(resolvedLocalPath);
     } else {
       // Remote URL
       const res = await fetch(imageUrl, {
@@ -149,6 +247,18 @@ export async function uploadMediaToWordPressWithUrl(
       const mime = res.headers.get("content-type");
       if (mime) contentType = mime;
     }
+
+    // Always strip EXIF/IPTC/XMP metadata (including AI prompt JSON payloads) before uploading to WordPress
+    const sanitized = await stripImageMetadata(imageBuffer, contentType);
+    imageBuffer = sanitized.buffer;
+    contentType = sanitized.contentType;
+
+    const cleanFilenameBase = mediaMetadata?.filenameBase
+      ? mediaMetadata.filenameBase.replace(/[^a-zA-Z0-9_-]/g, "")
+      : "";
+    const filename = cleanFilenameBase
+      ? `${cleanFilenameBase}${safeSuffix}.${sanitized.extension}`
+      : `article-media-${safeArticleId}${safeSuffix}.${sanitized.extension}`;
 
     const credentials = `${config.username}:${config.applicationPassword}`;
     const base64Auth = Buffer.from(credentials).toString("base64");
@@ -175,6 +285,43 @@ export async function uploadMediaToWordPressWithUrl(
       return null;
     }
 
+    // Apply clean editorial caption, label, portal name and SEO metadata on the WP media attachment
+    const wpMediaUpdatePayload: Record<string, string> = {
+      caption: mediaMetadata?.caption?.trim() || "",
+    };
+    if (mediaMetadata?.title?.trim()) {
+      wpMediaUpdatePayload.title = mediaMetadata.title.trim();
+    }
+    if (mediaMetadata?.altText?.trim()) {
+      wpMediaUpdatePayload.alt_text = mediaMetadata.altText.trim();
+    }
+    if (mediaMetadata?.description?.trim()) {
+      wpMediaUpdatePayload.description = mediaMetadata.description.trim();
+    }
+
+    try {
+      const updateRes = await fetch(`${config.url}/wp-json/wp/v2/media/${mediaData.id}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${base64Auth}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(wpMediaUpdatePayload),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!updateRes.ok) {
+        const updateErr = await updateRes.text().catch(() => "");
+        console.warn(
+          `WordPress Media metadata update failed (${updateRes.status}) for media ${mediaData.id}: ${updateErr.substring(0, 200)}`
+        );
+      }
+    } catch (metaErr) {
+      console.warn(
+        `Error updating WordPress Media metadata for media ${mediaData.id}:`,
+        metaErr
+      );
+    }
+
     const sourceUrl =
       typeof mediaData?.source_url === "string"
         ? mediaData.source_url
@@ -199,9 +346,16 @@ export async function uploadMediaToWordPressWithUrl(
 export async function uploadMediaToWordPress(
   config: Awaited<ReturnType<typeof getWordPressConfig>>,
   imageUrl: string,
-  articleId: string
+  articleId: string,
+  mediaMetadata?: WpMediaMetadata
 ): Promise<number | null> {
-  const uploaded = await uploadMediaToWordPressWithUrl(config, imageUrl, articleId);
+  const uploaded = await uploadMediaToWordPressWithUrl(
+    config,
+    imageUrl,
+    articleId,
+    "",
+    mediaMetadata
+  );
   return uploaded ? uploaded.id : null;
 }
 
@@ -212,7 +366,8 @@ export async function uploadMediaToWordPress(
 export async function replaceInlineDataUriImagesWithWordPressMedia(
   config: Awaited<ReturnType<typeof getWordPressConfig>>,
   htmlContent: string,
-  articleId: string
+  articleId: string,
+  mediaMetadata?: WpMediaMetadata
 ): Promise<string> {
   if (!htmlContent || !htmlContent.includes("data:image/")) {
     return htmlContent;
@@ -233,7 +388,8 @@ export async function replaceInlineDataUriImagesWithWordPressMedia(
       config,
       dataUri,
       articleId,
-      `inline-${i + 1}`
+      `inline-${i + 1}`,
+      mediaMetadata
     );
     if (uploaded?.sourceUrl) {
       updatedHtml = updatedHtml.split(dataUri).join(uploaded.sourceUrl);
@@ -491,6 +647,7 @@ export async function publishArticleToWordPress(
       ...(workspaceId ? { workspaceId } : {}),
     },
     include: {
+      workspace: { select: { name: true } },
       category: true,
       suggestedCategory: true,
       source: true,
@@ -524,12 +681,14 @@ export async function publishArticleToWordPress(
   }
 
   let config: { url: string; username: string; applicationPassword: string };
+  let sitePortalName: string | null = null;
   if (article.wordpressSiteId) {
     const siteConfig = await getWordPressSiteConfig(article.workspaceId, article.wordpressSiteId);
     if (!siteConfig) {
       throw new Error(`Configuração do site WordPress não encontrada.`);
     }
     config = siteConfig;
+    sitePortalName = siteConfig.name;
   } else {
     try {
       config = await getWordPressConfig(article.workspaceId);
@@ -539,6 +698,7 @@ export async function publishArticleToWordPress(
         const siteConfig = await getWordPressSiteConfig(article.workspaceId, sites[0].id);
         if (!siteConfig) throw new Error("Configuração do WordPress não encontrada.");
         config = siteConfig;
+        sitePortalName = siteConfig.name;
         
         // Autocorrect article in background
         prisma.article.update({
@@ -550,6 +710,15 @@ export async function publishArticleToWordPress(
       }
     }
   }
+
+  let fallbackHostname = "";
+  try {
+    fallbackHostname = new URL(config.url).hostname.replace(/^www\./i, "");
+  } catch {
+    fallbackHostname = "";
+  }
+  const portalName =
+    sitePortalName?.trim() || article.workspace?.name?.trim() || fallbackHostname || "Portal";
 
   const headers = getAuthHeaders(config);
 
@@ -611,11 +780,24 @@ export async function publishArticleToWordPress(
     }
   }
 
+  const inlineMediaMetadata = buildWordPressMediaMetadata({
+    articleTitle: article.title,
+    summary: article.summary,
+    seoTitle: article.seoTitle,
+    seoDescription: article.seoDescription,
+    seoFocusKeyword: article.seoFocusKeyword,
+    portalName,
+    sourceCreditName: article.source?.creditName || article.source?.name,
+    selectedImage: "AI_GENERATED",
+    isInline: true,
+  });
+
   // 1b. Upload any inline Data URI images (<img src="data:image/..." />) to WordPress Media Library
   finalContent = await replaceInlineDataUriImagesWithWordPressMedia(
     config,
     finalContent,
-    articleId
+    articleId,
+    inlineMediaMetadata
   );
 
   // 2. Resolve selected featured media image
@@ -629,9 +811,22 @@ export async function publishArticleToWordPress(
     selectedImageUrl = article.originalImageUrl;
   }
 
+  const featuredMediaMetadata = buildWordPressMediaMetadata({
+    articleTitle: article.title,
+    summary: article.summary,
+    seoTitle: article.seoTitle,
+    seoDescription: article.seoDescription,
+    seoFocusKeyword: article.seoFocusKeyword,
+    portalName,
+    sourceCreditName: article.source?.creditName || article.source?.name,
+    selectedImage: article.selectedImage,
+  });
+
   // 2 & 3. Upload featured media and resolve tags in parallel
   const [featuredMediaId, wpTagIds] = await Promise.all([
-    selectedImageUrl ? uploadMediaToWordPress(config, selectedImageUrl, articleId) : Promise.resolve(null),
+    selectedImageUrl
+      ? uploadMediaToWordPress(config, selectedImageUrl, articleId, featuredMediaMetadata)
+      : Promise.resolve(null),
     getOrCreateWordPressTagIds(config, headers, article.tags || []),
   ]);
 

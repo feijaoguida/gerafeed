@@ -33,8 +33,8 @@ STRICT RULES:
 7. Output ONLY valid raw JSON (no markdown fences, no commentary) with exact string keys:
 {
   "mainEvent": "One concise English sentence describing the single core visual event.",
-  "mainSubject": "One primary focal subject as a concrete visual archetype.",
-  "action": "Concrete observable physical action happening right now (e.g., 'singing warmly into a microphone on stage').",
+  "mainSubject": "Noun phrase only for one primary focal subject as a concrete visual archetype (no leading verb, e.g., 'a cheerful teenage student carrying a backpack').",
+  "action": "Action phrase starting with a verb/participle describing what the subject is doing right now (e.g., 'walking confidently through the open glass doors of a modern school building').",
   "secondaryElements": "1 to 2 supporting visual elements (or empty string if unnecessary).",
   "setting": "Concrete physical location with recognizable visual landmarks and natural lighting.",
   "mood": "Emotional and editorial atmosphere (e.g., 'warm, festive, and joyful').",

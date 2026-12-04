@@ -5,6 +5,8 @@ import {
   PublisherConnectionTestResult,
 } from "./types";
 import {
+  WpMediaMetadata,
+  buildWordPressMediaMetadata,
   uploadMediaToWordPress,
   getOrCreateWordPressTagIds,
 } from "@/lib/wordpress";
@@ -85,8 +87,12 @@ export class WordPressPublisherAdapter implements PublisherAdapter {
     return this.postOrUpdatePost(postId, payload);
   }
 
-  async uploadMedia(imageUrl: string, articleId: string): Promise<number | null> {
-    return uploadMediaToWordPress(this.config, imageUrl, articleId);
+  async uploadMedia(
+    imageUrl: string,
+    articleId: string,
+    mediaMetadata?: WpMediaMetadata
+  ): Promise<number | null> {
+    return uploadMediaToWordPress(this.config, imageUrl, articleId, mediaMetadata);
   }
 
   private async postOrUpdatePost(
@@ -98,7 +104,39 @@ export class WordPressPublisherAdapter implements PublisherAdapter {
 
     let featuredMediaId = payload?.featuredMediaId || null;
     if (!featuredMediaId && payload?.featuredImageUrl && payload?.articleId) {
-      featuredMediaId = await this.uploadMedia(payload.featuredImageUrl, payload.articleId);
+      let portalHostname = "Portal";
+      try {
+        portalHostname = new URL(this.config.url).hostname.replace(/^www\./i, "");
+      } catch {
+        portalHostname = "Portal";
+      }
+
+      const metaObj = payload.meta || {};
+      const seoTitle =
+        typeof metaObj._yoast_wpseo_title === "string" ? metaObj._yoast_wpseo_title : null;
+      const seoDescription =
+        typeof metaObj._yoast_wpseo_metadesc === "string"
+          ? metaObj._yoast_wpseo_metadesc
+          : null;
+      const seoFocusKeyword =
+        typeof metaObj._yoast_wpseo_focuskw === "string"
+          ? metaObj._yoast_wpseo_focuskw
+          : null;
+
+      const mediaMetadata = buildWordPressMediaMetadata({
+        articleTitle: payload.title || "Imagem da matéria",
+        summary: payload.summary,
+        seoTitle,
+        seoDescription,
+        seoFocusKeyword,
+        portalName: portalHostname,
+      });
+
+      featuredMediaId = await this.uploadMedia(
+        payload.featuredImageUrl,
+        payload.articleId,
+        mediaMetadata
+      );
     }
 
     let tagIds: number[] = [];

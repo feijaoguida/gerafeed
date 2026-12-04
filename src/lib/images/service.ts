@@ -11,6 +11,7 @@ import {
   ImageCredentialsResolved,
 } from "./types";
 import { DEFAULT_WORKSPACE_ID } from "@/lib/config";
+import { stripImageMetadataFromDataUri } from "@/lib/imageProcessor";
 
 export function createImageGenerator(credentials: ImageCredentialsResolved): ImageGeneratorProvider {
   switch (credentials.provider) {
@@ -49,8 +50,10 @@ export class ImageGenerationService {
       aspectRatio,
     });
 
+    const cleanImageUrl = await stripImageMetadataFromDataUri(result.imageUrl);
+
     return {
-      imageUrl: result.imageUrl,
+      imageUrl: cleanImageUrl,
       promptUsed: input.prompt,
       provider: generator.name,
       model: result.model,

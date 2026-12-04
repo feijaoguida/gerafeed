@@ -37,5 +37,17 @@ export interface PublisherAdapter {
   createDraft(payload: PublishArticlePayload): Promise<PublisherResult>;
   publish(payload: PublishArticlePayload): Promise<PublisherResult>;
   update(postId: string | number, payload: Partial<PublishArticlePayload>): Promise<PublisherResult>;
-  uploadMedia?(imageUrl: string, articleId: string): Promise<number | null>;
+  uploadMedia?(
+    imageUrl: string,
+    articleId: string,
+    mediaMetadata?: {
+      portalName?: string | null;
+      label?: string | null;
+      title?: string | null;
+      altText?: string | null;
+      caption?: string | null;
+      description?: string | null;
+      filenameBase?: string | null;
+    }
+  ): Promise<number | null>;
 }
