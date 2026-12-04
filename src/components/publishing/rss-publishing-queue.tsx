@@ -286,9 +286,34 @@ function RssPublishingQueueContent() {
           </span>
         );
       } else {
-        setSuccessMessage(
-          `Coleta finalizada: ${data.itemsFound || 0} notícias encontradas, ${data.itemsInserted || 0} novas cadastradas.`
-        );
+        const itemsFound =
+          typeof data.itemsFound === "number"
+            ? data.itemsFound
+            : data.processedCount || 0;
+        const itemsInserted =
+          typeof data.itemsInserted === "number"
+            ? data.itemsInserted
+            : data.processedCount || 0;
+
+        if (itemsFound === 0) {
+          setSuccessMessage(
+            "Coleta finalizada: nenhuma notícia encontrada nos feeds ativos no momento."
+          );
+        } else if (itemsInserted === 0) {
+          setSuccessMessage(
+            `Coleta finalizada: ${itemsFound} ${
+              itemsFound === 1 ? "notícia encontrada" : "notícias encontradas"
+            }, nenhuma nova cadastrada (todas já estavam na fila).`
+          );
+        } else {
+          setSuccessMessage(
+            `Coleta finalizada: ${itemsFound} ${
+              itemsFound === 1 ? "notícia encontrada" : "notícias encontradas"
+            }, ${itemsInserted} ${
+              itemsInserted === 1 ? "nova cadastrada" : "novas cadastradas"
+            }.`
+          );
+        }
         fetchArticles();
       }
     } catch (err) {
@@ -402,6 +427,15 @@ function RssPublishingQueueContent() {
     }
   };
 
+  const hasActiveFilters =
+    statusFilter !== "PENDING" ||
+    sourceFilter !== "ALL" ||
+    wpFilter !== "ALL" ||
+    Boolean(startDate) ||
+    Boolean(endDate);
+
+  const articleCount = Array.isArray(articles) ? articles.length : 0;
+
   return (
     <div className="space-y-6">
       {/* Header com PageHeader */}
@@ -409,19 +443,22 @@ function RssPublishingQueueContent() {
         title="Publicação de Notícias & Curadoria RSS"
         description="Filtre por destino WordPress e feeds de origem, processe reescritas com IA e revise antes de publicar."
         icon={<Newspaper className="w-5 h-5" />}
-        badge={
-          <Link href="/publishing" className="inline-flex items-center gap-1 text-xs sm:text-sm text-primary hover:underline font-medium">
+        breadcrumb={
+          <Link
+            href="/publishing"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+          >
             <Layers className="w-3.5 h-3.5" /> Central de Publicação
           </Link>
         }
         actions={
-          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <Link href="/publishing/manual" className="flex-1 sm:flex-initial">
               <Button
                 variant="secondary"
-                size="md"
-                className="w-full sm:w-auto"
-                leadingIcon={<FileEdit className="w-4 h-4 text-primary" />}
+                size="sm"
+                className="w-full sm:w-auto whitespace-nowrap"
+                leadingIcon={<FileEdit className="w-3.5 h-3.5 text-primary" />}
               >
                 Criar Matéria / Pauta
               </Button>
@@ -429,24 +466,24 @@ function RssPublishingQueueContent() {
 
             <Button
               variant="outline"
-              size="md"
+              size="sm"
               onClick={handleSyncWpCategories}
               isLoading={isSyncingWp}
-              className="flex-1 sm:flex-initial"
-              leadingIcon={<FolderSync className="w-4 h-4 text-primary" />}
+              className="flex-1 sm:flex-initial whitespace-nowrap"
+              leadingIcon={<FolderSync className="w-3.5 h-3.5 text-primary" />}
             >
               Sincronizar Categorias
             </Button>
 
             <Button
               variant="gradient"
-              size="md"
+              size="sm"
               onClick={handleProcessRss}
               isLoading={isProcessingRss}
-              className="w-full sm:w-auto"
-              leadingIcon={<RefreshCw className="w-4 h-4" />}
+              className="w-full sm:w-auto whitespace-nowrap"
+              leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
             >
-              Buscar Novas Notícias nos Feeds
+              Buscar Novas Notícias
             </Button>
           </div>
         }
@@ -504,14 +541,36 @@ function RssPublishingQueueContent() {
 
       {/* Filter Bar com Card */}
       <Card className="p-4 sm:p-5 space-y-4">
-        <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-foreground uppercase tracking-wider">
-          <Filter className="w-4 h-4 text-primary shrink-0" />
-          Filtros de Publicação & Destino
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-foreground uppercase tracking-wider">
+            <Filter className="w-4 h-4 text-primary shrink-0" />
+            Filtros de Publicação & Destino
+          </div>
+
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                updateFilters({
+                  status: "PENDING",
+                  sourceId: "ALL",
+                  wordpressSiteId: "ALL",
+                  startDate: "",
+                  endDate: "",
+                })
+              }
+              leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              Limpar filtros
+            </Button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 xl:grid-cols-5 gap-3.5">
           {/* Status */}
-          <FormField label="Status da Notícia">
+          <FormField label="Status da Notícia" className="md:col-span-2 xl:col-span-1">
             <Select
               value={statusFilter}
               onChange={(e) => updateFilters({ status: e.target.value })}
@@ -524,7 +583,7 @@ function RssPublishingQueueContent() {
           </FormField>
 
           {/* WordPress Destination */}
-          <FormField label="Destino WordPress">
+          <FormField label="Destino WordPress" className="md:col-span-2 xl:col-span-1">
             <Select
               value={wpFilter}
               onChange={(e) => updateFilters({ wordpressSiteId: e.target.value })}
@@ -539,7 +598,7 @@ function RssPublishingQueueContent() {
           </FormField>
 
           {/* Feed/Source */}
-          <FormField label="Feed RSS de Origem">
+          <FormField label="Feed RSS de Origem" className="md:col-span-2 xl:col-span-1">
             <Select
               value={sourceFilter}
               onChange={(e) => updateFilters({ sourceId: e.target.value })}
@@ -554,7 +613,7 @@ function RssPublishingQueueContent() {
           </FormField>
 
           {/* Start Date */}
-          <FormField label="Data Inicial">
+          <FormField label="Data Inicial" className="md:col-span-3 xl:col-span-1">
             <DebouncedDateInput
               value={startDate}
               onChange={(val) => updateFilters({ startDate: val })}
@@ -562,7 +621,7 @@ function RssPublishingQueueContent() {
           </FormField>
 
           {/* End Date */}
-          <FormField label="Data Final">
+          <FormField label="Data Final" className="md:col-span-3 xl:col-span-1">
             <DebouncedDateInput
               value={endDate}
               onChange={(val) => updateFilters({ endDate: val })}
@@ -581,7 +640,7 @@ function RssPublishingQueueContent() {
       ) : articles.length === 0 ? (
         <EmptyState
           title="Nenhuma notícia encontrada"
-          description="Não há artigos correspondentes aos filtros selecionados. Clique em 'Buscar Novas Notícias nos Feeds' para atualizar a fila de curadoria."
+          description="Não há artigos correspondentes aos filtros selecionados. Clique em 'Buscar Novas Notícias' para atualizar a fila de curadoria."
           action={
             <Button
               variant="gradient"
@@ -589,7 +648,7 @@ function RssPublishingQueueContent() {
               isLoading={isProcessingRss}
               leadingIcon={<RefreshCw className="w-4 h-4" />}
             >
-              Buscar Novas Notícias nos Feeds
+              Buscar Novas Notícias
             </Button>
           }
           secondaryAction={
@@ -604,7 +663,9 @@ function RssPublishingQueueContent() {
       ) : (
         <div className="space-y-4">
           <div className="text-xs sm:text-sm font-semibold text-muted-foreground flex items-center justify-between">
-            <span>Mostrando {(Array.isArray(articles) ? articles : []).length} notícia(s) na fila</span>
+            <span>
+              Mostrando {articleCount} {articleCount === 1 ? "notícia" : "notícias"} na fila
+            </span>
           </div>
 
           <div className="grid grid-cols-1 gap-4">

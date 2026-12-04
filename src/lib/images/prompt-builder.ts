@@ -2,7 +2,14 @@ import {
   ImageStyle,
   IMAGE_STYLE_DEFINITIONS,
   DEFAULT_IMAGE_PROMPT_TEMPLATE,
+  LEGACY_DEFAULT_IMAGE_PROMPT_TEMPLATE,
 } from "./types";
+import { AIProvider } from "../ai/types";
+import {
+  VisualSceneBrief,
+  buildFallbackVisualScene,
+  extractVisualSceneWithAI,
+} from "./scene-director";
 
 export interface ImagePromptInput {
   title: string;
@@ -13,19 +20,39 @@ export interface ImagePromptInput {
   style: ImageStyle;
   customStyle?: string;
   promptTemplate?: string;
+  workspaceId?: string;
+  disableAiSceneDirector?: boolean;
+  providerOverride?: AIProvider;
+}
+
+const MAX_FINAL_PROMPT_CHARS = 950;
+const QUALITY_TEXT_GUARD =
+  "Pure visual storytelling with no text, letters, numbers, logos, or watermarks.";
+
+/**
+ * Transparently upgrades the legacy default template to the two-stage template
+ * while keeping any user-customized template intact.
+ */
+export function resolveEffectivePromptTemplate(template?: string): string {
+  const trimmed = template?.trim();
+  if (!trimmed || trimmed === LEGACY_DEFAULT_IMAGE_PROMPT_TEMPLATE) {
+    return DEFAULT_IMAGE_PROMPT_TEMPLATE;
+  }
+  return trimmed;
 }
 
 /**
  * Extracts named entities, subjects, and key actors from news text.
+ * Kept for backwards compatibility with callers/tests.
  */
 export function extractKeyEntities(text: string): string[] {
   if (!text) return [];
 
-  // Match capitalized words that typically represent names, companies, or titles
-  const cleanText = text.replace(/<[^>]*>/g, " "); // Strip HTML
-  const properNouns = cleanText.match(/\b[A-ZÀ-Ú][a-zà-ú]{2,}(?:\s+[A-ZÀ-Ú][a-zà-ú]{2,})*\b/g) || [];
+  const cleanText = text.replace(/<[^>]*>/g, " ");
+  const properNouns =
+    cleanText.match(/\b[A-ZÀ-Ú][a-zà-ú]{2,}(?:\s+[A-ZÀ-Ú][a-zà-ú]{2,})*\b/g) ||
+    [];
 
-  // Common stop words to ignore in news context
   const stopWords = new Set([
     "Segundo",
     "Após",
@@ -55,85 +82,119 @@ export function extractKeyEntities(text: string): string[] {
     new Set(properNouns.filter((n) => !stopWords.has(n) && n.length > 3))
   );
 
-  return unique.slice(0, 4); // Top 4 key entities
+  return unique.slice(0, 4);
 }
 
 /**
  * Extracts a concise scene description and setting from news content.
+ * Kept for backwards compatibility with callers/tests.
  */
-export function extractSceneContext(title: string, summary?: string | null): {
+export function extractSceneContext(
+  title: string,
+  summary?: string | null
+): {
   context: string;
   scene: string;
 } {
-  const baseText = summary?.trim() || title;
-  const lower = baseText.toLowerCase();
+  const brief = buildFallbackVisualScene({ title, summary });
+  return {
+    context: `${brief.mainEvent}. ${brief.mainSubject} ${brief.action}`.trim(),
+    scene: brief.setting,
+  };
+}
 
-  // Detect setting environment
-  let scene = "professional editorial news environment";
-  if (lower.includes("tribunal") || lower.includes("stf") || lower.includes("justiça") || lower.includes("juiz")) {
-    scene = "courtroom or legal hall";
-  } else if (lower.includes("congresso") || lower.includes("senado") || lower.includes("governo") || lower.includes("planalto")) {
-    scene = "government press conference or parliamentary assembly room";
-  } else if (lower.includes("estádio") || lower.includes("jogo") || lower.includes("futebol") || lower.includes("campeonato")) {
-    scene = "stadium or sports arena";
-  } else if (lower.includes("laboratório") || lower.includes("ciência") || lower.includes("saúde") || lower.includes("vacina")) {
-    scene = "modern high-tech research laboratory";
-  } else if (lower.includes("rua") || lower.includes("avenida") || lower.includes("protesto") || lower.includes("cidade")) {
-    scene = "vibrant city street or urban public square";
-  } else if (lower.includes("bolsa") || lower.includes("mercado") || lower.includes("empresa") || lower.includes("investimento")) {
-    scene = "financial exchange floor or modern executive boardroom";
+function clampPromptLength(prompt: string, maxChars: number): string {
+  const normalized = prompt.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) return normalized;
+
+  const sliced = normalized.slice(0, maxChars);
+  const lastPeriod = sliced.lastIndexOf(". ");
+  if (lastPeriod > maxChars * 0.65) {
+    return sliced.slice(0, lastPeriod + 1).trim();
   }
 
-  // Sanitize summary to act as context without markup
-  const context = baseText.replace(/<[^>]*>/g, "").substring(0, 180).trim();
-
-  return { context, scene };
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (lastSpace > maxChars * 0.65 ? sliced.slice(0, lastSpace) : sliced).trim();
 }
 
 /**
- * Builds an optimized, visual prompt for AI image generation models
- * (DALL-E 3, Google Imagen 3, OpenRouter FLUX.1) based on the news article context.
+ * Stage 2: Builds a clean, single-scene English prompt from a structured VisualSceneBrief
+ * and separates the visual style from the news semantics.
+ */
+export function assembleImagePromptFromBrief(
+  brief: VisualSceneBrief,
+  options: {
+    style: ImageStyle;
+    customStyle?: string;
+    promptTemplate?: string;
+  }
+): string {
+  const styleModifier =
+    options.style === "CUSTOM"
+      ? options.customStyle?.trim() || "editorial illustration style"
+      : IMAGE_STYLE_DEFINITIONS[options.style]?.promptModifier ||
+        IMAGE_STYLE_DEFINITIONS.REALISTIC.promptModifier;
+
+  const template = resolveEffectivePromptTemplate(options.promptTemplate);
+  const legacyContext = `${brief.mainEvent}. ${brief.mainSubject} ${brief.action}`.trim();
+
+  let assembled = template
+    .replace(/\{\{mainEvent\}\}/g, brief.mainEvent)
+    .replace(/\{\{mainSubject\}\}/g, brief.mainSubject)
+    .replace(/\{\{action\}\}/g, brief.action)
+    .replace(/\{\{secondaryElements\}\}/g, brief.secondaryElements)
+    .replace(/\{\{setting\}\}/g, brief.setting)
+    .replace(/\{\{mood\}\}/g, brief.mood)
+    .replace(/\{\{cameraFraming\}\}/g, brief.cameraFraming)
+    .replace(/\{\{style\}\}/g, styleModifier)
+    // Legacy template variable compatibility
+    .replace(/\{\{title\}\}/g, brief.mainEvent)
+    .replace(/\{\{characters\}\}/g, brief.mainSubject)
+    .replace(/\{\{context\}\}/g, legacyContext)
+    .replace(/\{\{scene\}\}/g, brief.setting);
+
+  // Clean up punctuation artifacts when secondaryElements is empty
+  assembled = assembled
+    .replace(/,\s*(?:with|accompanied by)\s*\./gi, ".")
+    .replace(/\s+([.,;:])/g, "$1")
+    .replace(/\.{2,}/g, ".")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!/no text|no watermarks/i.test(assembled)) {
+    assembled = `${assembled}${assembled.endsWith(".") ? "" : "."} ${QUALITY_TEXT_GUARD}`;
+  }
+
+  return clampPromptLength(assembled, MAX_FINAL_PROMPT_CHARS);
+}
+
+/**
+ * Two-stage prompt builder:
+ * 1) Stage 1 (`extractVisualSceneWithAI`) converts the Portuguese news article into a
+ *    concrete, single-scene English visual brief (with deterministic fallback).
+ * 2) Stage 2 (`assembleImagePromptFromBrief`) merges the brief with the chosen visual style
+ *    without negative-prompt traps or raw proper-noun dumps.
  */
 export async function buildImagePrompt(input: ImagePromptInput): Promise<string> {
   const effectiveTitle = input.title || input.originalTitle || "News Story";
-  const entities = extractKeyEntities(
-    `${effectiveTitle} ${input.summary || ""} ${input.content || ""}`
-  );
-  const charactersStr = entities.length > 0 ? entities.join(", ") : "relevant news subjects";
 
-  const { context, scene } = extractSceneContext(effectiveTitle, input.summary);
+  const brief: VisualSceneBrief = input.disableAiSceneDirector
+    ? buildFallbackVisualScene({
+        title: effectiveTitle,
+        summary: input.summary,
+        content: input.content,
+      })
+    : await extractVisualSceneWithAI({
+        title: effectiveTitle,
+        summary: input.summary,
+        content: input.content,
+        workspaceId: input.workspaceId,
+        providerOverride: input.providerOverride,
+      });
 
-  // 1. Resolve style modifier
-  let styleModifier = "";
-  if (input.style === "CUSTOM") {
-    styleModifier = input.customStyle?.trim() || "artistic editorial style";
-  } else {
-    styleModifier =
-      IMAGE_STYLE_DEFINITIONS[input.style]?.promptModifier ||
-      IMAGE_STYLE_DEFINITIONS.REALISTIC.promptModifier;
-  }
-
-  // 2. Select template
-  const template =
-    input.promptTemplate && input.promptTemplate.trim()
-      ? input.promptTemplate.trim()
-      : DEFAULT_IMAGE_PROMPT_TEMPLATE;
-
-  // 3. Interpolate variables
-  let finalPrompt = template
-    .replace(/\{\{title\}\}/g, effectiveTitle)
-    .replace(/\{\{characters\}\}/g, charactersStr)
-    .replace(/\{\{context\}\}/g, context)
-    .replace(/\{\{scene\}\}/g, scene)
-    .replace(/\{\{style\}\}/g, styleModifier);
-
-  // 4. Source image reference enhancement
-  if (input.originalImageUrl) {
-    finalPrompt += " In visual composition, align with the journalistic coverage perspective of the news event.";
-  }
-
-  // 5. Append universal quality and moderation constraints
-  finalPrompt += " No text, no typography, no watermarks, no distorted faces.";
-
-  return finalPrompt.trim();
+  return assembleImagePromptFromBrief(brief, {
+    style: input.style,
+    customStyle: input.customStyle,
+    promptTemplate: input.promptTemplate,
+  });
 }

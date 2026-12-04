@@ -45,15 +45,30 @@ export async function POST(
 
     let prompt: string = (body?.customPrompt as string | undefined)?.trim() || "";
     if (!prompt) {
+      const effectiveTitle =
+        (typeof body?.title === "string" && body.title.trim()) ||
+        article.title ||
+        article.originalTitle ||
+        "";
+      const effectiveSummary =
+        typeof body?.summary === "string" && body.summary.trim()
+          ? body.summary.trim()
+          : article.summary || article.originalDescription;
+      const effectiveContent =
+        typeof body?.content === "string" && body.content.trim()
+          ? body.content.trim()
+          : article.content || article.originalContent || "";
+
       prompt = await buildImagePrompt({
-        title: article.title || article.originalTitle || "",
-        summary: article.summary || article.originalDescription,
-        content: article.content || article.originalContent || "",
+        title: effectiveTitle,
+        summary: effectiveSummary,
+        content: effectiveContent,
         originalTitle: article.originalTitle,
         originalImageUrl: article.originalImageUrl,
         style,
         customStyle,
         promptTemplate,
+        workspaceId,
       });
     }
 

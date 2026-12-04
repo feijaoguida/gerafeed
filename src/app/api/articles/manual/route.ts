@@ -343,6 +343,7 @@ export async function POST(request: Request) {
             style,
             customStyle,
             promptTemplate: imageConfig?.imagePromptTemplate,
+            workspaceId,
           }));
 
         const genResult = await ImageGenerationService.generateImage({

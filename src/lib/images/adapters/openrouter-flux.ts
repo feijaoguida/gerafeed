@@ -1,4 +1,4 @@
-import { ImageGeneratorProvider } from "../types";
+import { ImageAspectRatio, ImageGeneratorProvider } from "../types";
 
 export class OpenRouterFluxAdapter implements ImageGeneratorProvider {
   name = "OpenRouter FLUX";
@@ -13,7 +13,7 @@ export class OpenRouterFluxAdapter implements ImageGeneratorProvider {
 
   async generateImage(
     prompt: string,
-    options?: { model?: string }
+    options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }> {
     const model = options?.model || this.defaultModel;
     const base = this.baseUrl.replace(/\/+$/, "");

@@ -8,7 +8,8 @@ import {
   ImageStyle,
   ImageProviderType,
   DEFAULT_IMAGE_SETTINGS,
-} from "@/lib/images/types";
+  resolveEffectivePromptTemplate,
+} from "@/lib/images";
 
 export type { ImageSettingsStored };
 
@@ -30,23 +31,26 @@ export async function GET() {
 
     let inheritedImageProvider: ImageProviderType | null = null;
     let inheritedModel: string | null = null;
+    let explanation = "Chave própria configurada pelo provedor de texto";
 
     if (activeTextProvider === "openai") {
       inheritedImageProvider = "openai";
       inheritedModel = "dall-e-3";
+      explanation = "OpenAI DALL-E 3 usando a mesma chave da LLM de texto";
     } else if (activeTextProvider === "gemini") {
       inheritedImageProvider = "gemini";
       inheritedModel = "imagen-3.0-generate-002";
+      explanation = "Google Imagen 3 usando a mesma chave do Gemini";
     } else if (activeTextProvider === "openai-compatible") {
       inheritedImageProvider = "openrouter";
       inheritedModel = "black-forest-labs/flux-1-schnell";
+      explanation = "OpenRouter FLUX usando a mesma chave do provedor compatível";
     }
 
     const defaultStrategy = config?.defaultStrategy || DEFAULT_IMAGE_SETTINGS.defaultStrategy;
     const imageStyle = config?.imageStyle || DEFAULT_IMAGE_SETTINGS.imageStyle;
     const customImageStyle = config?.customImageStyle || "";
-    const imagePromptTemplate =
-      config?.imagePromptTemplate || DEFAULT_IMAGE_SETTINGS.imagePromptTemplate;
+    const imagePromptTemplate = resolveEffectivePromptTemplate(config?.imagePromptTemplate);
     const useSameKeyAsTextAi =
       config?.useSameKeyAsTextAi !== undefined
         ? config.useSameKeyAsTextAi
@@ -71,14 +75,20 @@ export async function GET() {
       imageProvider,
       useSameKeyAsTextAi,
       hasCustomApiKey,
+      hasDedicatedKey: hasCustomApiKey,
+      activeInheritedProvider: inheritedImageProvider,
       isFromEnv,
       customModel: config?.customModel || "",
       isConfigured: Boolean(config?.defaultStrategy),
       textAiContext: {
+        provider: activeTextProvider,
         activeTextProvider,
         textProviderSupportsImage,
+        supportsNativeImages: textProviderSupportsImage,
         inheritedImageProvider,
+        suggestedImageProvider: inheritedImageProvider,
         inheritedModel,
+        explanation,
       },
     });
   } catch (error) {

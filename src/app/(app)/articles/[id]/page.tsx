@@ -135,10 +135,11 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
 
     async function loadArticleAndCategories() {
       try {
-        const [articleRes, categoriesRes, sitesRes] = await Promise.all([
+        const [articleRes, categoriesRes, sitesRes, imgConfigRes] = await Promise.all([
           fetch(`/api/articles/${id}`),
           fetch("/api/wordpress/categories"),
-          fetch("/api/wordpress/sites")
+          fetch("/api/wordpress/sites"),
+          fetch("/api/images/config"),
         ]);
 
         if (!active) return;
@@ -184,6 +185,20 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
             }
             return prev;
           });
+        }
+
+        if (imgConfigRes.ok) {
+          const imgConfigData = await imgConfigRes.json();
+          const validStyles: ImageStyle[] = [
+            "REALISTIC",
+            "CARTOON",
+            "DRAWING",
+            "SATIRICAL_CARTOON",
+            "CUSTOM",
+          ];
+          if (imgConfigData?.imageStyle && validStyles.includes(imgConfigData.imageStyle)) {
+            setAiImageStyle(imgConfigData.imageStyle);
+          }
         }
       } catch (err) {
         console.error("Error loading review page:", err);
@@ -449,7 +464,12 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
       const res = await fetch(`/api/articles/${id}/generate-image`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ style: aiImageStyle }),
+        body: JSON.stringify({
+          style: aiImageStyle,
+          title,
+          summary,
+          content,
+        }),
       });
 
       const data = await res.json();
@@ -1151,8 +1171,19 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
                           className="object-cover w-full h-full"
                         />
                       </div>
-                      {article.imagePrompt && (
-                        <div className="pt-1 flex justify-end">
+                      <div className="pt-1 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          disabled={isGeneratingImage}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleGenerateImage(false);
+                          }}
+                          className="text-[10px] font-medium text-purple-600 dark:text-purple-400 hover:underline disabled:opacity-50"
+                        >
+                          {isGeneratingImage ? "Regerando..." : "Regerar com este estilo"}
+                        </button>
+                        {article.imagePrompt && (
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1163,8 +1194,8 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
                           >
                             {showPromptModal ? "Ocultar Prompt" : "Ver Prompt"}
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="p-3 rounded-xl bg-purple-500/5 border border-dashed border-purple-500/30 flex flex-col items-center justify-center text-center space-y-2 h-full">

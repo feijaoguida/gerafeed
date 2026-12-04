@@ -11,6 +11,8 @@ export type ImageStyle =
   | "SATIRICAL_CARTOON"
   | "CUSTOM";
 
+export type ImageAspectRatio = "16:9" | "1:1";
+
 export type ImageProviderType =
   | "openai"
   | "gemini"
@@ -29,8 +31,11 @@ export interface ImageSettingsStored {
   customModel?: string;
 }
 
-export const DEFAULT_IMAGE_PROMPT_TEMPLATE =
+export const LEGACY_DEFAULT_IMAGE_PROMPT_TEMPLATE =
   "Create an image illustrating the following news event: {{title}}. Key subjects/characters: {{characters}}. Scene and context: {{context}}. Setting: {{scene}}. Visual style: {{style}}.";
+
+export const DEFAULT_IMAGE_PROMPT_TEMPLATE =
+  "Single horizontal 16:9 editorial scene depicting {{mainEvent}}. Main focal subject: {{mainSubject}} {{action}}, with {{secondaryElements}}. Setting: {{setting}}. Atmosphere: {{mood}}. Composition: {{cameraFraming}}, balanced framing with clear focal point, natural anatomy and clean unbranded surfaces. Visual style: {{style}}.";
 
 export const DEFAULT_IMAGE_SETTINGS: ImageSettingsStored = {
   defaultStrategy: "ORIGINAL",
@@ -48,25 +53,25 @@ export const IMAGE_STYLE_DEFINITIONS: Record<
     label: "Realista / Fotojornalismo",
     description: "Estilo fotográfico realista, iluminação natural de imprensa e alta definição.",
     promptModifier:
-      "photorealistic, photojournalism style, authentic news photography, 35mm lens, natural lighting, DSLR camera photo, highly detailed, 8k resolution, visible skin and texture details",
+      "authentic editorial photojournalism, natural documentary lighting, 35mm DSLR photography, shallow depth of field, candid moment, natural skin tones and realistic textures",
   },
   CARTOON: {
     label: "Cartoon / 3D",
     description: "Estilo animação 3D moderna, personagens expressivos e cores vibrantes.",
     promptModifier:
-      "modern 3D animation cartoon style, expressive characters, vibrant lighting, smooth textures, clay and 3D rendering, Pixar-inspired aesthetic",
+      "high-quality modern 3D animated film illustration, expressive stylized characters, soft rounded shapes, detailed smooth textures, warm cinematic lighting, vibrant colors, polished family-friendly editorial 3D look",
   },
   DRAWING: {
     label: "Desenho / Ilustração",
     description: "Ilustração editorial artística, traços estilizados e paleta sofisticada.",
     promptModifier:
-      "2D cartoon illustration style, artistic editorial illustration, clean lines, elegant hand-drawn linework, vector graphic aesthetic, flat design, textured background, sophisticated color palette",
+      "sophisticated 2D editorial illustration, clean expressive hand-drawn linework, subtle paper texture, cohesive modern color palette, magazine feature artwork",
   },
   SATIRICAL_CARTOON: {
     label: "Sátira Cartoon / Charge",
     description: "Charge humorística e caricatura editorial satírica para jornais e revistas.",
     promptModifier:
-      "editorial political cartoon, humorous caricature style, satirical newspaper comic art, expressive facial features, bold ink outlines",
+      "editorial newspaper cartoon illustration, witty visual storytelling, expressive stylized characters, bold ink outlines, vibrant watercolor wash",
   },
   CUSTOM: {
     label: "Personalizado",
@@ -82,6 +87,7 @@ export interface GenerateImageInput {
   style?: ImageStyle;
   customStyle?: string;
   originalImageUrl?: string | null;
+  aspectRatio?: ImageAspectRatio;
 }
 
 export interface GeneratedImageResult {
@@ -105,7 +111,7 @@ export interface ImageGeneratorProvider {
   defaultModel: string;
   generateImage(
     prompt: string,
-    options?: { model?: string }
+    options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }>;
 }
 

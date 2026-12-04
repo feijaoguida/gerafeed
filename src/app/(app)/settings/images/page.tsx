@@ -86,13 +86,15 @@ export default function SettingsImagesPage() {
 
         setImageProvider(data.imageProvider || "openai");
         setCustomModel(data.customModel || "");
-        setHasDedicatedKey(Boolean(data.hasDedicatedKey));
+        setHasDedicatedKey(Boolean(data.hasCustomApiKey ?? data.hasDedicatedKey));
 
         setTextAiContext(data.textAiContext || null);
         setActiveInheritedProvider(data.activeInheritedProvider || null);
 
         // Se a LLM for Anthropic, obrigatoriamente useSameKeyAsTextAi = false
-        if (data.textAiContext?.provider === "anthropic") {
+        const activeTextProvider =
+          data.textAiContext?.provider || data.textAiContext?.activeTextProvider;
+        if (activeTextProvider === "anthropic") {
           setUseSameKeyAsTextAi(false);
           setImageProvider(data.imageProvider || "openai");
         } else {
@@ -624,7 +626,7 @@ export default function SettingsImagesPage() {
                 4. Engenharia de Prompt da Imagem
               </CardTitle>
               <p className="font-sans text-xs sm:text-sm text-muted-foreground">
-                Estrutura do prompt enviado aos modelos de imagem contendo variáveis contextuais da notícia.
+                A IA de texto converte automaticamente a notícia em uma única cena visual concreta em inglês (formato 16:9, com fallback local). Este template combina a cena extraída com o estilo escolhido.
               </p>
             </div>
             <Button
@@ -647,10 +649,13 @@ export default function SettingsImagesPage() {
             />
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
               <span className="font-semibold text-foreground">Variáveis disponíveis:</span>
-              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{title}}"}</code>
-              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{characters}}"}</code>
-              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{context}}"}</code>
-              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{scene}}"}</code>
+              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{mainEvent}}"}</code>
+              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{mainSubject}}"}</code>
+              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{action}}"}</code>
+              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{secondaryElements}}"}</code>
+              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{setting}}"}</code>
+              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{mood}}"}</code>
+              <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{cameraFraming}}"}</code>
               <code className="px-1.5 py-0.5 rounded-sm bg-surface-muted text-primary">{"{{style}}"}</code>
             </div>
           </CardContent>

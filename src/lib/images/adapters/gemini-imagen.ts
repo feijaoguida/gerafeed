@@ -1,4 +1,4 @@
-import { ImageGeneratorProvider } from "../types";
+import { ImageAspectRatio, ImageGeneratorProvider } from "../types";
 
 export class GoogleImagenAdapter implements ImageGeneratorProvider {
   name = "Google Imagen";
@@ -13,9 +13,10 @@ export class GoogleImagenAdapter implements ImageGeneratorProvider {
 
   async generateImage(
     prompt: string,
-    options?: { model?: string }
+    options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }> {
     const model = options?.model || this.defaultModel;
+    const aspectRatio: ImageAspectRatio = options?.aspectRatio || "16:9";
     const endpoint = `${this.baseUrl.replace(/\/+$/, "")}/models/${model}:predict?key=${this.apiKey}`;
 
     const res = await fetch(endpoint, {
@@ -25,7 +26,7 @@ export class GoogleImagenAdapter implements ImageGeneratorProvider {
         instances: [{ prompt }],
         parameters: {
           sampleCount: 1,
-          aspectRatio: "1:1",
+          aspectRatio,
         },
       }),
       signal: AbortSignal.timeout(60000), // 60s timeout

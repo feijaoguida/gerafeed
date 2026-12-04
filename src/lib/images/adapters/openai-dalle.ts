@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import { ImageGeneratorProvider } from "../types";
+import { ImageAspectRatio, ImageGeneratorProvider } from "../types";
 
 export class OpenAiDalleAdapter implements ImageGeneratorProvider {
   name = "OpenAI DALL-E";
@@ -16,15 +16,16 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
 
   async generateImage(
     prompt: string,
-    options?: { model?: string }
+    options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }> {
     const model = options?.model || this.defaultModel;
+    const size = options?.aspectRatio === "1:1" ? "1024x1024" : "1792x1024";
 
     const response = await this.client.images.generate({
       model,
       prompt,
       n: 1,
-      size: "1024x1024",
+      size,
       quality: "standard",
       response_format: "b64_json",
     });

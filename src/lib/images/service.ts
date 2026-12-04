@@ -42,9 +42,11 @@ export class ImageGenerationService {
     const generator = createImageGenerator(credentials);
 
     const modelToUse = credentials.model || generator.defaultModel;
+    const aspectRatio = input.aspectRatio || "16:9";
 
     const result = await generator.generateImage(input.prompt, {
       model: modelToUse,
+      aspectRatio,
     });
 
     return {

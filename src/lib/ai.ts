@@ -221,6 +221,7 @@ export async function processArticleWithAi(
         style: imageConfig?.imageStyle || "REALISTIC",
         customStyle: imageConfig?.customImageStyle,
         promptTemplate: imageConfig?.imagePromptTemplate,
+        workspaceId: effectiveWorkspaceId,
       });
 
       imagePrompt = prompt;
@@ -345,12 +346,14 @@ export async function applyAiResultToArticle(
     try {
       const prompt = await buildImagePrompt({
         title: aiResult.title,
+        summary: aiResult.summary || article.summary || article.originalDescription,
         content: aiResult.content || article.content || article.originalContent || "",
         originalTitle: article.originalTitle,
         originalImageUrl: article.originalImageUrl,
         style: imageConfig?.imageStyle || "REALISTIC",
         customStyle: imageConfig?.customImageStyle,
         promptTemplate: imageConfig?.imagePromptTemplate,
+        workspaceId: effectiveWorkspaceId,
       });
 
       imagePrompt = prompt;

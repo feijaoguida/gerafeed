@@ -363,6 +363,9 @@ export async function processRssSources(
     return {
       success: true,
       processedCount: 0,
+      itemsFound: 0,
+      itemsInserted: 0,
+      sourcesCount: 0,
       articles: [],
       message: "Nenhuma fonte RSS ativa encontrada neste workspace.",
     };
@@ -370,6 +373,7 @@ export async function processRssSources(
 
   // 2. Process each source independently, applying limit per feed
   const createdArticles = [];
+  const seenUrlsAcrossSources = new Set<string>();
 
   for (const source of activeSources) {
     const items = await parseFeedUrl(source.rssUrl, source.id);
@@ -384,6 +388,9 @@ export async function processRssSources(
       }
     }
     const uniqueItems = Array.from(uniqueMap.values());
+    for (const item of uniqueItems) {
+      seenUrlsAcrossSources.add(item.originalUrl);
+    }
 
     // Check which URLs already exist in DB for this workspace
     const candidateUrls = uniqueItems.map((c) => c.originalUrl);
@@ -431,10 +438,28 @@ export async function processRssSources(
     }
   }
 
-  if (createdArticles.length === 0) {
+  const itemsFound = seenUrlsAcrossSources.size;
+  const itemsInserted = createdArticles.length;
+
+  if (itemsFound === 0) {
     return {
       success: true,
       processedCount: 0,
+      itemsFound: 0,
+      itemsInserted: 0,
+      sourcesCount: activeSources.length,
+      articles: [],
+      message: "Nenhuma notícia encontrada nos feeds ativos no momento.",
+    };
+  }
+
+  if (itemsInserted === 0) {
+    return {
+      success: true,
+      processedCount: 0,
+      itemsFound,
+      itemsInserted: 0,
+      sourcesCount: activeSources.length,
       articles: [],
       message: "Todas as notícias coletadas já foram salvas anteriormente (deduplicadas).",
     };
@@ -442,9 +467,12 @@ export async function processRssSources(
 
   return {
     success: true,
-    processedCount: createdArticles.length,
+    processedCount: itemsInserted,
+    itemsFound,
+    itemsInserted,
+    sourcesCount: activeSources.length,
     articles: createdArticles,
-    message: `${createdArticles.length} notícia(s) processada(s) e salva(s) com sucesso.`,
+    message: `${itemsInserted} notícia(s) processada(s) e salva(s) com sucesso.`,
   };
 }
 

@@ -14,7 +14,7 @@ export async function POST() {
     }
 
     const testPrompt =
-      "A clean editorial photo of a cup of coffee on a rustic wooden desk, warm morning light, minimalist aesthetic, 8k resolution";
+      "Single horizontal 16:9 editorial photograph of a ceramic coffee cup on a rustic wooden newsroom desk beside a closed notebook, warm morning window light, shallow depth of field, pure visual scene with no text or watermarks.";
 
     const result = await ImageGenerationService.generateImage({
       prompt: testPrompt,

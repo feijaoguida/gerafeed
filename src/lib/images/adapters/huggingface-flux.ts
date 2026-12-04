@@ -1,4 +1,4 @@
-import { ImageGeneratorProvider } from "../types";
+import { ImageAspectRatio, ImageGeneratorProvider } from "../types";
 
 export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
   name = "Hugging Face FLUX";
@@ -13,9 +13,12 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
 
   async generateImage(
     prompt: string,
-    options?: { model?: string }
+    options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }> {
     const model = options?.model?.trim() || this.defaultModel;
+    const aspectRatio: ImageAspectRatio = options?.aspectRatio || "16:9";
+    const width = aspectRatio === "1:1" ? 1024 : 1280;
+    const height = aspectRatio === "1:1" ? 1024 : 720;
 
     // 1. If using the default FLUX.1-schnell or zero-gpu space, try ZeroGPU Gradio API first (fast and 100% free with HF token)
     if (
@@ -23,7 +26,7 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
       model.toLowerCase().includes("schnell")
     ) {
       try {
-        const spaceResult = await this.generateViaZeroGpuSpace(prompt);
+        const spaceResult = await this.generateViaZeroGpuSpace(prompt, width, height);
         if (spaceResult) {
           return { imageUrl: spaceResult, model };
         }
@@ -34,7 +37,7 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
 
     // 2. Try Hugging Face Router endpoint (for models supported by hf-inference or PRO/credit accounts)
     try {
-      const routerResult = await this.generateViaRouterEndpoint(prompt, model);
+      const routerResult = await this.generateViaRouterEndpoint(prompt, model, width, height);
       if (routerResult) {
         return { imageUrl: routerResult, model };
       }
@@ -45,7 +48,7 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
         !model.toLowerCase().includes("schnell")
       ) {
         try {
-          const spaceResult = await this.generateViaZeroGpuSpace(prompt);
+          const spaceResult = await this.generateViaZeroGpuSpace(prompt, width, height);
           if (spaceResult) {
             return { imageUrl: spaceResult, model };
           }
@@ -65,7 +68,11 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
    * Generates image via the official Hugging Face ZeroGPU Space API for FLUX.1-schnell
    * Authenticated with Bearer token, free tier supported.
    */
-  private async generateViaZeroGpuSpace(prompt: string): Promise<string> {
+  private async generateViaZeroGpuSpace(
+    prompt: string,
+    width: number = 1280,
+    height: number = 720
+  ): Promise<string> {
     const spaceHost = "https://black-forest-labs-flux-1-schnell.hf.space";
     const callUrl = `${spaceHost}/gradio_api/call/infer`;
 
@@ -81,7 +88,7 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
       method: "POST",
       headers,
       body: JSON.stringify({
-        data: [prompt, 0, true, 1024, 1024, 4],
+        data: [prompt, 0, true, width, height, 4],
       }),
       signal: AbortSignal.timeout(90000), // 90s timeout
     });
@@ -143,7 +150,9 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
    */
   private async generateViaRouterEndpoint(
     prompt: string,
-    model: string
+    model: string,
+    width: number = 1280,
+    height: number = 720
   ): Promise<string> {
     const base = this.baseUrl.replace(/\/+$/, "");
     const endpoint = `${base}/models/${model}`;
@@ -160,6 +169,7 @@ export class HuggingFaceFluxAdapter implements ImageGeneratorProvider {
       headers,
       body: JSON.stringify({
         inputs: prompt,
+        parameters: { width, height },
       }),
       signal: AbortSignal.timeout(90000),
     });

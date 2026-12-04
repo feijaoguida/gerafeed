@@ -1,4 +1,14 @@
-import { ImageGeneratorProvider } from "../types";
+import { ImageAspectRatio, ImageGeneratorProvider } from "../types";
+
+const MAX_POLLINATIONS_PROMPT_CHARS = 900;
+
+function trimPollinationsPrompt(prompt: string): string {
+  const normalized = prompt.replace(/\s+/g, " ").trim();
+  if (normalized.length <= MAX_POLLINATIONS_PROMPT_CHARS) return normalized;
+  const sliced = normalized.slice(0, MAX_POLLINATIONS_PROMPT_CHARS);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (lastSpace > MAX_POLLINATIONS_PROMPT_CHARS * 0.7 ? sliced.slice(0, lastSpace) : sliced).trim();
+}
 
 export class PollinationsFluxAdapter implements ImageGeneratorProvider {
   name = "Pollinations.ai";
@@ -11,14 +21,18 @@ export class PollinationsFluxAdapter implements ImageGeneratorProvider {
 
   async generateImage(
     prompt: string,
-    options?: { model?: string }
+    options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }> {
     const model = options?.model?.trim() || this.defaultModel;
+    const aspectRatio: ImageAspectRatio = options?.aspectRatio || "16:9";
+    const width = aspectRatio === "1:1" ? 1024 : 1280;
+    const height = aspectRatio === "1:1" ? 1024 : 720;
+    const safePrompt = trimPollinationsPrompt(prompt);
     const base = this.baseUrl.replace(/\/+$/, "");
 
-    const url = `${base}/prompt/${encodeURIComponent(prompt)}?model=${encodeURIComponent(
+    const url = `${base}/prompt/${encodeURIComponent(safePrompt)}?model=${encodeURIComponent(
       model
-    )}&width=1024&height=1024&nologo=true`;
+    )}&width=${width}&height=${height}&nologo=true`;
 
     const res = await fetch(url, {
       signal: AbortSignal.timeout(90000), // 90s timeout
