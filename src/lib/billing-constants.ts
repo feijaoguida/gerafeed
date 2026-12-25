@@ -68,6 +68,7 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "ai_unlimited_niches", enabled: true },
       { featureKey: "ai_advanced_providers", enabled: true },
       { featureKey: "manual_article_creation", enabled: true },
+      { featureKey: "scheduled_publishing", enabled: true },
     ],
   },
   {
@@ -95,6 +96,10 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "manual_article_creation", enabled: true },
       { featureKey: "media_link_transcription", enabled: true },
       { featureKey: "audio_mp3_transcription", enabled: true },
+      { featureKey: "scheduled_publishing", enabled: true },
+      { featureKey: "auto_post_enabled", enabled: true },
+      { featureKey: "auto_post_max_schedules_per_day", enabled: true, limit: 2 },
+      { featureKey: "auto_post_max_posts_per_run", enabled: true, limit: 3 },
     ],
   },
   {
@@ -122,6 +127,10 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "manual_article_creation", enabled: true },
       { featureKey: "media_link_transcription", enabled: true },
       { featureKey: "audio_mp3_transcription", enabled: true },
+      { featureKey: "scheduled_publishing", enabled: true },
+      { featureKey: "auto_post_enabled", enabled: true },
+      { featureKey: "auto_post_max_schedules_per_day", enabled: true, limit: 5 },
+      { featureKey: "auto_post_max_posts_per_run", enabled: true, limit: 5 },
     ],
   },
   {
@@ -149,6 +158,10 @@ export const SEED_PLANS: SeedPlan[] = [
       { featureKey: "manual_article_creation", enabled: true },
       { featureKey: "media_link_transcription", enabled: true },
       { featureKey: "audio_mp3_transcription", enabled: true },
+      { featureKey: "scheduled_publishing", enabled: true },
+      { featureKey: "auto_post_enabled", enabled: true },
+      { featureKey: "auto_post_max_schedules_per_day", enabled: true, limit: 5 },
+      { featureKey: "auto_post_max_posts_per_run", enabled: true, limit: 5 },
     ],
   },
 ];
@@ -170,6 +183,18 @@ export const PUBLISHING_FEATURES = {
   MANUAL_CREATION: "manual_article_creation",
   MEDIA_LINK_TRANSCRIPTION: "media_link_transcription",
   AUDIO_TRANSCRIPTION: "audio_mp3_transcription",
+} as const;
+
+export const AUTOMATION_FEATURES = {
+  AUTO_POST_ENABLED: "auto_post_enabled",
+  AUTO_POST_MAX_SCHEDULES_PER_DAY: "auto_post_max_schedules_per_day",
+  AUTO_POST_MAX_POSTS_PER_RUN: "auto_post_max_posts_per_run",
+  SCHEDULED_PUBLISHING: "scheduled_publishing",
+} as const;
+
+export const AUTO_POST_HARD_LIMITS = {
+  MAX_SCHEDULES_PER_DAY: 5,
+  MAX_POSTS_PER_RUN: 5,
 } as const;
 
 /** Areas allowed when ai_unlimited_niches is false */

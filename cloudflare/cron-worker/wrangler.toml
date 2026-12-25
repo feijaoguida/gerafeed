@@ -1,0 +1,11 @@
+name = "gerafeed-cron-worker"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# Substitua pela URL oficial de produção da sua aplicação na Vercel
+APP_URL = "https://www.gerafeed.com.br/"
+

@@ -16,6 +16,9 @@ import {
   Image as ImageIcon,
   Upload,
   Plus,
+  Calendar,
+  Clock,
+  RefreshCw,
 } from "lucide-react";
 
 import {
@@ -23,6 +26,7 @@ import {
   ArticleProductItem,
 } from "@/components/affiliate/affiliate-article-editor";
 import { AffiliateBlockManager } from "@/components/affiliate/affiliate-block-manager";
+import { ScheduleArticleModal } from "@/components/publishing/schedule-article-modal";
 import { CanonicalDocument } from "@/lib/affiliate/canonical-document";
 import { documentToEditorHtml, editorHtmlToDocument } from "@/lib/affiliate/editor-document";
 import { Button } from "@/components/ui/button";
@@ -70,10 +74,17 @@ interface ArticleDetail {
   seoTitle: string | null;
   seoDescription: string | null;
   aiScore: number | null;
-  status: "PENDING" | "PUBLISHED" | "REJECTED";
+  status: "PENDING" | "SCHEDULED" | "PUBLISHED" | "REJECTED";
   needsRepublish?: boolean;
+  lastPublishedAt?: string | null;
+  scheduledAt?: string | null;
+  scheduledTimezone?: string | null;
+  scheduleLastError?: string | null;
+  publishOrigin?: "MANUAL" | "SCHEDULED" | "AUTO_POST";
   wordpressPostId: number | null;
+  wordpressPostUrl?: string | null;
   wordpressSiteId?: string | null;
+  canSchedule?: boolean;
   originalImageUrl?: string | null;
   modifiedImageUrl?: string | null;
   generatedImageUrl?: string | null;
@@ -121,6 +132,10 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
   const [isApproving, setIsApproving] = useState(false);
   const [isRejecting, setIsRejecting] = useState(false);
   const [confirmReject, setConfirmReject] = useState(false);
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [isScheduling, setIsScheduling] = useState(false);
+  const [isCancelingSchedule, setIsCancelingSchedule] = useState(false);
+  const [wpPostNotFound, setWpPostNotFound] = useState(false);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -536,8 +551,8 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
     }
   };
 
-  // Action: Approve & Publish Article
-  const handleApprove = async () => {
+  // Action: Approve & Publish (or Update if already PUBLISHED)
+  const handleApprove = async (forceNewPost = false) => {
     if (!title.trim()) {
       setErrorMessage("O Título é obrigatório para aprovação.");
       return;
@@ -558,6 +573,7 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
     setIsApproving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
+    setWpPostNotFound(false);
 
     await handleSaveDraft();
 
@@ -565,23 +581,145 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
       const res = await fetch(`/api/articles/${id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selectedImage }),
+        body: JSON.stringify({ selectedImage, forceNewPost }),
       });
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.error || "Erro ao aprovar e publicar no WordPress.");
+      if (!res.ok) {
+        if (data.code === "WORDPRESS_POST_NOT_FOUND") {
+          setWpPostNotFound(true);
+        }
+        throw new Error(data.error || "Erro ao publicar no WordPress.");
+      }
 
-      setSuccessMessage("Artigo APROVADO e publicado com sucesso no WordPress!");
+      const wasUpdate = Boolean(data.updated);
+      setSuccessMessage(
+        wasUpdate
+          ? "Matéria atualizada com sucesso no WordPress!"
+          : "Artigo APROVADO e publicado com sucesso no WordPress!"
+      );
       trackEvent("article_published", { destination_type: "wordpress" });
-      setArticle((prev) => (prev ? { ...prev, status: "PUBLISHED" } : null));
+      setArticle((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: "PUBLISHED",
+              needsRepublish: false,
+              scheduledAt: null,
+              scheduleLastError: null,
+              lastPublishedAt: new Date().toISOString(),
+              wordpressPostId: data.wordpressPostId ?? prev.wordpressPostId,
+              wordpressPostUrl: data.wordpressPostUrl ?? prev.wordpressPostUrl,
+            }
+          : null
+      );
 
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 1500);
+      if (!wasUpdate) {
+        setTimeout(() => {
+          router.push("/articles?status=PUBLISHED");
+        }, 1500);
+      }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Erro ao publicar.");
     } finally {
       setIsApproving(false);
+    }
+  };
+
+  // Action: Open Schedule Modal after validating fields
+  const handleOpenScheduleModal = () => {
+    setErrorMessage(null);
+    if (!title.trim()) {
+      setErrorMessage("O Título é obrigatório para agendar a postagem.");
+      return;
+    }
+    if (!content.trim()) {
+      setErrorMessage("O Conteúdo do artigo é obrigatório para agendar a postagem.");
+      return;
+    }
+    if (!wordpressSiteId) {
+      setErrorMessage("Selecione um Site WordPress antes de agendar.");
+      return;
+    }
+    if (!categoryId) {
+      setErrorMessage("Selecione uma Categoria do WordPress antes de agendar.");
+      return;
+    }
+    setIsScheduleModalOpen(true);
+  };
+
+  // Action: Confirm Schedule
+  const handleConfirmSchedule = async (scheduledAtIso: string) => {
+    setIsScheduling(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    await handleSaveDraft();
+
+    try {
+      const res = await fetch(`/api/articles/${id}/schedule`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scheduledAt: scheduledAtIso,
+          timezone: "America/Sao_Paulo",
+          selectedImage,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Erro ao agendar postagem.");
+      }
+
+      setArticle((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: "SCHEDULED",
+              scheduledAt: data.article?.scheduledAt || scheduledAtIso,
+              scheduledTimezone: data.article?.scheduledTimezone || "America/Sao_Paulo",
+              scheduleLastError: null,
+              publishOrigin: "SCHEDULED",
+            }
+          : null
+      );
+      setIsScheduleModalOpen(false);
+      setSuccessMessage("Postagem agendada com sucesso! Ela será publicada automaticamente no horário definido.");
+    } finally {
+      setIsScheduling(false);
+    }
+  };
+
+  // Action: Cancel Schedule
+  const handleCancelSchedule = async () => {
+    setIsCancelingSchedule(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const res = await fetch(`/api/articles/${id}/schedule`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Erro ao cancelar agendamento.");
+      }
+
+      setArticle((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: "PENDING",
+              scheduledAt: null,
+              scheduleLastError: null,
+            }
+          : null
+      );
+      setSuccessMessage("Agendamento cancelado. A matéria voltou para Pendentes.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Erro ao cancelar agendamento.");
+    } finally {
+      setIsCancelingSchedule(false);
     }
   };
 
@@ -656,6 +794,9 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
           initialProducts={article.articleProducts || []}
           initialCanonicalDocument={article.canonicalContent || null}
           initialNeedsRepublish={article.needsRepublish || false}
+          initialScheduledAt={article.scheduledAt || null}
+          initialWordpressPostUrl={article.wordpressPostUrl || null}
+          canSchedule={article.canSchedule ?? false}
           initialWordpressSiteId={article.wordpressSiteId}
           initialCategoryId={article.categoryId || article.suggestedCategoryId}
           initialOriginalImageUrl={article.originalImageUrl || article.modifiedImageUrl || null}
@@ -683,6 +824,12 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
                 {article.status === "PENDING" && (
                   <Badge variant="warning" size="sm">
                     Pendente
+                  </Badge>
+                )}
+                {article.status === "SCHEDULED" && (
+                  <Badge variant="purple" size="sm" className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    Agendada
                   </Badge>
                 )}
                 {article.status === "PUBLISHED" && (
@@ -753,26 +900,51 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
               Salvar Rascunho
             </Button>
 
-            <Button
-              variant="ghost"
-              size="md"
-              onClick={handleReject}
-              isLoading={isRejecting}
-              className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
-              leadingIcon={<XCircle className="w-4 h-4" />}
-            >
-              {confirmReject ? "Confirmar Rejeição?" : "Rejeitar"}
-            </Button>
+            {article.status !== "PUBLISHED" && (
+              <Button
+                variant="ghost"
+                size="md"
+                onClick={handleReject}
+                isLoading={isRejecting}
+                className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+                leadingIcon={<XCircle className="w-4 h-4" />}
+              >
+                {confirmReject ? "Confirmar Rejeição?" : "Rejeitar"}
+              </Button>
+            )}
+
+            {article.status !== "PUBLISHED" && (
+              <Button
+                variant="outline"
+                size="md"
+                onClick={handleOpenScheduleModal}
+                isLoading={isScheduling}
+                className="w-full sm:w-auto border-primary/40 text-primary hover:bg-primary/5"
+                leadingIcon={<Calendar className="w-4 h-4" />}
+              >
+                {article.status === "SCHEDULED" ? "Reagendar" : "Agendar Postagem"}
+              </Button>
+            )}
 
             <Button
               variant="gradient"
               size="md"
-              onClick={handleApprove}
+              onClick={() => handleApprove(false)}
               isLoading={isApproving}
               className="w-full sm:w-auto"
-              leadingIcon={<CheckCircle2 className="w-4 h-4" />}
+              leadingIcon={
+                article.status === "PUBLISHED" ? (
+                  <RefreshCw className="w-4 h-4" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4" />
+                )
+              }
             >
-              Aprovar e Publicar
+              {article.status === "PUBLISHED"
+                ? "Salvar e Atualizar no WordPress"
+                : article.status === "SCHEDULED"
+                ? "Publicar Agora"
+                : "Aprovar e Publicar"}
             </Button>
           </div>
         </div>
@@ -813,7 +985,20 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
 
         {errorMessage && (
           <Alert variant="destructive" onClose={() => setErrorMessage(null)}>
-            {errorMessage}
+            <div className="space-y-2">
+              <p>{errorMessage}</p>
+              {wpPostNotFound && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleApprove(true)}
+                  isLoading={isApproving}
+                  className="bg-surface text-foreground"
+                >
+                  Publicar como Novo Post no WordPress
+                </Button>
+              )}
+            </div>
           </Alert>
         )}
 
@@ -821,6 +1006,100 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
           <Alert variant="success" onClose={() => setSuccessMessage(null)}>
             {successMessage}
           </Alert>
+        )}
+
+        {/* Banner: Matéria Agendada */}
+        {article.status === "SCHEDULED" && article.scheduledAt && (
+          <Card className="p-4 bg-purple-500/5 border border-purple-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <Clock className="w-4 h-4 text-purple-500 shrink-0" />
+                <span>
+                  Agendada para{" "}
+                  {new Date(article.scheduledAt).toLocaleString("pt-BR", {
+                    timeZone: "America/Sao_Paulo",
+                    day: "2-digit",
+                    month: "2-digit",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}{" "}
+                  (Horário de Brasília)
+                </span>
+              </div>
+              {article.scheduleLastError && (
+                <p className="text-xs text-rose-600 dark:text-rose-400">
+                  Último erro de tentativa: {article.scheduleLastError}
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleOpenScheduleModal}
+                leadingIcon={<Calendar className="w-3.5 h-3.5" />}
+              >
+                Alterar Data/Hora
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleCancelSchedule}
+                isLoading={isCancelingSchedule}
+                className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+              >
+                Cancelar Agendamento
+              </Button>
+            </div>
+          </Card>
+        )}
+
+        {/* Banner: Matéria Já Publicada no WordPress */}
+        {article.status === "PUBLISHED" && (
+          <Card className="p-4 bg-emerald-500/5 border border-emerald-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-foreground">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Matéria publicada no WordPress</span>
+                {article.wordpressPostId && (
+                  <Badge variant="outline" size="sm">
+                    Post #{article.wordpressPostId}
+                  </Badge>
+                )}
+                {article.needsRepublish && (
+                  <Badge variant="warning" size="sm">
+                    Alterações pendentes de sincronização
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {article.lastPublishedAt
+                  ? `Última sincronização: ${new Date(article.lastPublishedAt).toLocaleString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                    })}. `
+                  : ""}
+                Qualquer edição feita aqui pode ser enviada para atualizar o mesmo post no WordPress sem duplicá-lo.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {article.wordpressPostUrl && (
+                <a
+                  href={article.wordpressPostUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leadingIcon={<ExternalLink className="w-3.5 h-3.5 text-primary" />}
+                  >
+                    Abrir no WordPress
+                  </Button>
+                </a>
+              )}
+            </div>
+          </Card>
         )}
 
         {/* 2-Column Editor Grid */}
@@ -845,9 +1124,18 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
               </FormField>
 
               {/* Site WordPress Select */}
-              <FormField label="Site WordPress Destino" required>
+              <FormField
+                label="Site WordPress Destino"
+                required
+                description={
+                  article.status === "PUBLISHED"
+                    ? "Site travado porque a matéria já está publicada neste destino."
+                    : undefined
+                }
+              >
                 <Select
                   value={wordpressSiteId}
+                  disabled={article.status === "PUBLISHED"}
                   onChange={(e) => {
                     setWordpressSiteId(e.target.value);
                     setCategoryId(""); // Reset category when site changes
@@ -1319,6 +1607,16 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
           </div>
         </div>
       </main>
+
+      <ScheduleArticleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        onConfirm={handleConfirmSchedule}
+        initialScheduledAt={article.scheduledAt}
+        isSubmitting={isScheduling}
+        canSchedule={article.canSchedule ?? false}
+        articleTitle={title || article.originalTitle}
+      />
     </div>
   );
 }

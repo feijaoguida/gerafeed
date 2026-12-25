@@ -1232,3 +1232,51 @@ Publicação de Artigos de Afiliados no WordPress e Seleção de Categoria/Site 
 
 
 
+
+
+## Phase 44 — Autopostagem RSS, Agendamento Manual, Atualização de Matérias Publicadas e Acesso Facilitado às Postagens (DONE — 2026-12-17)
+
+- **Estado**: Concluída com sucesso em 2026-12-17 (Tasks 318 a 324).
+- **Plano**: `news-curator-harness/PLAN-phase44-autopost-scheduling-and-post-updates.md`
+- **Spec**: `news-curator-harness/SPEC.md` (Phase 44)
+
+| Task | Status | Entrega |
+|---|---|---|
+| [318](tasks/318-autopost-schedule-schema-migration-and-plan-features.md) | DONE | Schema Prisma (`SCHEDULED`, `ArticlePublishOrigin`, `AutoPostConfig`, `AutoPostRun`), migration idempotente `20261217120000_phase44_autopost_schedule_and_update`, features de plano (`auto_post_enabled`, `auto_post_max_schedules_per_day`, `auto_post_max_posts_per_run`, `scheduled_publishing`), Backoffice `PlanManager`, Landing `PricingCarousel` e `UpgradePage` |
+| [319](tasks/319-update-published-wordpress-article.md) | DONE | Atualização completa de post já publicado no WordPress (`POST /wp-json/wp/v2/posts/{id}` sem duplicação), `wordpressPostUrl`, detecção ampliada de `needsRepublish`, tratamento de 404 (`WORDPRESS_POST_NOT_FOUND`) e UX em `/articles/[id]` e `AffiliateArticleEditor` |
+| [320](tasks/320-manual-post-scheduling-service-api-and-ui.md) | DONE | `ScheduledPublishingService`, endpoints `POST / DELETE /api/articles/[id]/schedule`, modal `ScheduleArticleModal` e controles de agendamento/reagendamento/cancelamento nos editores |
+| [321](tasks/321-rss-autopost-engine-api-and-config-ui.md) | DONE | `AutoPostService`, APIs `/api/auto-post/config`, `/api/auto-post/runs`, `/api/auto-post/run-now` e página `/publishing/auto-post` com histórico de execuções e disparo manual de teste |
+| [322](tasks/322-cron-endpoint-and-cloudflare-worker-trigger.md) | DONE | Endpoint Fail-Closed `GET / POST /api/cron/automation` (`maxDuration = 300`, `CRON_SECRET` via `timingSafeEqual`), liberação no `proxy.ts`, `.env.example` e Cloudflare Worker em `cloudflare/cron-worker/` |
+| [323](tasks/323-posts-hub-sidebar-and-dashboard-ux.md) | DONE | Sidebar com atalhos diretos e contador de agendadas, Central de Postagens (`/articles`) com abas/busca/origem/ações rápidas, correção de "Restaurar para Pendentes", Dashboard clicável e `/publishing` atualizado |
+| [324](tasks/324-phase44-e2e-tests-security-audit-and-hardening.md) | DONE | Suíte E2E `scripts/phase44/test-autopost-schedule-update-e2e.ts` (6/6 PASS), validação de migrations, `tsc`, `lint` e `build` PASS |
+
+### Evidências Verificáveis — Phase 44
+- Migration `prisma/migrations/20261217120000_phase44_autopost_schedule_and_update/migration.sql` aplicada com sucesso.
+- `npx prisma migrate status`: `Database schema is up to date!` (17 migrations).
+- `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`: `No difference detected.` (exit code `0`).
+- `npx prisma generate`: PASS.
+- `npx tsx scripts/phase44/test-autopost-schedule-update-e2e.ts`: PASS (6/6 cenários aprovados).
+- `npx tsc --noEmit`: PASS (0 erros).
+- `npm run lint`: PASS (0 erros, 5 warnings preexistentes).
+- `npm run build`: PASS (117/117 rotas compiladas com sucesso).
+
+
+---
+
+## Hotfix Multi-Tenant — Unicidade de `Article.originalUrl` por Workspace e Resiliência RSS (DONE — 2026-12-17)
+
+- **Escopo**:
+  - Alterado `prisma/schema.prisma` (`model Article`) trocando `originalUrl String? @unique` por `@@unique([workspaceId, originalUrl])`.
+  - Criada migration versionada e idempotente em `prisma/migrations/20261217123000_article_unique_original_url_per_workspace/migration.sql` (`DROP INDEX IF EXISTS "Article_originalUrl_key"` + `CREATE UNIQUE INDEX IF NOT EXISTS "Article_workspaceId_originalUrl_key"`).
+  - Atualizado `src/lib/rss.ts` (`processRssSources`) com `processedUrlsInRun` para deduplicação entre múltiplas fontes na mesma execução e tratamento de `P2002` no `prisma.article.create`.
+  - Atualizado `src/lib/automation/auto-post-service.ts` com tratamento de `P2002` no `prisma.article.create` incrementando `skippedCount` sem abortar o lote.
+  - Atualizados `news-curator-harness/SPEC.md`, `news-curator-harness/docs/decisions.md` (ADR-101), `news-curator-harness/MEMORY.md` e `news-curator-harness/PROGRESS.md`.
+
+### Evidências Verificáveis — Hotfix `Article.originalUrl`
+- `npx prisma migrate deploy`: Migration `20261217123000_article_unique_original_url_per_workspace` aplicada.
+- `npx prisma migrate status`: `Database schema is up to date!` (18 migrations).
+- `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`: `No difference detected.` (exit code `0`).
+- `npx prisma generate`: PASS (Prisma Client v7.9.1).
+- Validação DB (`npx tsx -e`): PASS (`DB_VALIDATION_PASS: cross-workspace duplicate allowed, same-workspace P2002 enforced, multiple nulls allowed`).
+- `npx tsc --noEmit`: PASS (0 erros).
+- `npm run lint`: PASS (0 erros, 5 warnings preexistentes).

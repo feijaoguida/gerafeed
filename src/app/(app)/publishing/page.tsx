@@ -4,6 +4,7 @@ import {
   BillingService,
   AFFILIATE_FEATURES,
   PUBLISHING_FEATURES,
+  AUTOMATION_FEATURES,
 } from "@/lib/billing";
 import {
   Send,
@@ -18,6 +19,8 @@ import {
   CheckCircle2,
   Layers,
   FileEdit,
+  Bot,
+  Clock,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/design-system/page-header";
@@ -32,17 +35,23 @@ export default async function PublishingCenterPage() {
 
   let hasAffiliateModule = false;
   let hasManualCreation = false;
+  let hasAutoPost = false;
   try {
-    [hasAffiliateModule, hasManualCreation] = await Promise.all([
+    [hasAffiliateModule, hasManualCreation, hasAutoPost] = await Promise.all([
       BillingService.hasFeature(workspaceId, AFFILIATE_FEATURES.MODULE),
       BillingService.hasFeature(
         workspaceId,
         PUBLISHING_FEATURES.MANUAL_CREATION
       ),
+      BillingService.hasFeature(
+        workspaceId,
+        AUTOMATION_FEATURES.AUTO_POST_ENABLED
+      ),
     ]);
   } catch {
     hasAffiliateModule = false;
     hasManualCreation = false;
+    hasAutoPost = false;
   }
 
   return (
@@ -287,10 +296,49 @@ export default async function PublishingCenterPage() {
       <Card className="p-5 sm:p-6 border border-border flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-surface-muted/30">
         <div className="flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
           <Layers className="w-4 h-4 text-primary shrink-0" />
-          <span>Configurações Rápidas de Destino e Fontes:</span>
+          <span>Acesso Rápido — Automação, Agendamentos & Fontes:</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+          <Link href="/publishing/auto-post" className="flex-1 sm:flex-initial">
+            <Button
+              variant={hasAutoPost ? "secondary" : "outline"}
+              size="md"
+              className="w-full sm:w-auto"
+              leadingIcon={
+                hasAutoPost ? (
+                  <Bot className="w-4 h-4 text-purple-500" />
+                ) : (
+                  <Lock className="w-4 h-4 text-amber-500" />
+                )
+              }
+            >
+              Autopostagem RSS
+            </Button>
+          </Link>
+
+          <Link href="/articles?status=SCHEDULED" className="flex-1 sm:flex-initial">
+            <Button
+              variant="outline"
+              size="md"
+              className="w-full sm:w-auto"
+              leadingIcon={<Clock className="w-4 h-4 text-purple-500" />}
+            >
+              Agendadas
+            </Button>
+          </Link>
+
+          <Link href="/articles?status=PUBLISHED" className="flex-1 sm:flex-initial">
+            <Button
+              variant="outline"
+              size="md"
+              className="w-full sm:w-auto"
+              leadingIcon={<CheckCircle2 className="w-4 h-4 text-[#00C2A8]" />}
+            >
+              Publicadas
+            </Button>
+          </Link>
+
           <Link href="/settings/sources" className="flex-1 sm:flex-initial">
             <Button
               variant="outline"

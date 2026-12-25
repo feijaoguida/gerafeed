@@ -7,7 +7,9 @@ import {
   BillingService,
   AFFILIATE_FEATURES,
   PUBLISHING_FEATURES,
+  AUTOMATION_FEATURES,
 } from "@/lib/billing";
+import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = {
   robots: {
@@ -38,17 +40,28 @@ export default async function AppLayout({
 
   let hasAffiliateModule = false;
   let hasManualCreation = false;
+  let hasAutoPost = false;
+  let scheduledCount = 0;
   try {
-    [hasAffiliateModule, hasManualCreation] = await Promise.all([
+    [hasAffiliateModule, hasManualCreation, hasAutoPost, scheduledCount] = await Promise.all([
       BillingService.hasFeature(workspaceId, AFFILIATE_FEATURES.MODULE),
       BillingService.hasFeature(
         workspaceId,
         PUBLISHING_FEATURES.MANUAL_CREATION
       ),
+      BillingService.hasFeature(
+        workspaceId,
+        AUTOMATION_FEATURES.AUTO_POST_ENABLED
+      ),
+      prisma.article.count({
+        where: { workspaceId, status: "SCHEDULED" },
+      }),
     ]);
   } catch {
     hasAffiliateModule = false;
     hasManualCreation = false;
+    hasAutoPost = false;
+    scheduledCount = 0;
   }
 
   return (
@@ -62,6 +75,8 @@ export default async function AppLayout({
           isSuperAdmin={isSuperAdmin}
           hasAffiliateModule={hasAffiliateModule}
           hasManualCreation={hasManualCreation}
+          hasAutoPost={hasAutoPost}
+          scheduledCount={scheduledCount}
         />
       </Suspense>
       <main className="flex-1 min-w-0 w-full flex flex-col">{children}</main>

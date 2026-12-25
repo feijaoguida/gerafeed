@@ -632,14 +632,33 @@ export async function syncWordPressCategories(
   };
 }
 
+export interface PublishToWordPressOptions {
+  publishStatus?: "publish" | "draft";
+  forceNewPost?: boolean;
+  publishOrigin?: "MANUAL" | "SCHEDULED" | "AUTO_POST";
+}
+
+export class WordPressPublishError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status = 400, code?: string) {
+    super(message);
+    this.name = "WordPressPublishError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
 /**
  * Validates required fields, appends source credit, uploads selected featured media,
- * publishes article post to WordPress with Yoast SEO meta fields,
- * and updates DB status to PUBLISHED with wordpressPostId.
+ * publishes or updates article post in WordPress with Yoast SEO meta fields,
+ * and updates DB status to PUBLISHED with wordpressPostId and wordpressPostUrl.
  */
 export async function publishArticleToWordPress(
   articleId: string,
-  workspaceId?: string
+  workspaceId?: string,
+  options?: PublishToWordPressOptions
 ) {
   const article = await prisma.article.findUnique({
     where: {
@@ -846,7 +865,7 @@ export async function publishArticleToWordPress(
     title: article.title,
     content: finalContent,
     excerpt: article.summary || "",
-    status: "publish",
+    status: options?.publishStatus === "draft" ? "draft" : "publish",
     categories: [categoryToUse.wordpressId],
   };
 
@@ -862,7 +881,12 @@ export async function publishArticleToWordPress(
     wpPostData.meta = meta;
   }
 
-  const res = await fetch(`${config.url}/wp-json/wp/v2/posts`, {
+  const isUpdate = Boolean(article.wordpressPostId && !options?.forceNewPost);
+  const endpoint = isUpdate
+    ? `${config.url}/wp-json/wp/v2/posts/${article.wordpressPostId}`
+    : `${config.url}/wp-json/wp/v2/posts`;
+
+  const res = await fetch(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify(wpPostData),
@@ -871,24 +895,42 @@ export async function publishArticleToWordPress(
 
   if (!res.ok) {
     const errorText = await res.text().catch(() => "");
-    throw new Error(`Erro na API do WordPress ao publicar post (${res.status}): ${errorText.substring(0, 200)}`);
+    if (isUpdate && res.status === 404) {
+      throw new WordPressPublishError(
+        "O post original não foi encontrado no WordPress (pode ter sido excluído lá). Você pode republicar como um novo post.",
+        404,
+        "WORDPRESS_POST_NOT_FOUND"
+      );
+    }
+    throw new WordPressPublishError(
+      `Erro na API do WordPress ao ${isUpdate ? "atualizar" : "publicar"} post (${res.status}): ${errorText.substring(0, 200)}`,
+      res.status >= 400 && res.status < 600 ? res.status : 400
+    );
   }
 
-  const createdPost = await res.json();
-  const wordpressPostId = createdPost.id;
+  const wpPost = await res.json();
+  const wordpressPostId = typeof wpPost?.id === "number" ? wpPost.id : article.wordpressPostId;
+  const wordpressPostUrl =
+    typeof wpPost?.link === "string" && wpPost.link.trim()
+      ? wpPost.link.trim()
+      : article.wordpressPostUrl || (wordpressPostId ? `${config.url}/?p=${wordpressPostId}` : null);
 
   const updatedArticle = await PublicationSyncService.recordPublication({
     articleId,
     workspaceId: article.workspaceId,
     renderedHtml: finalContent,
     wordpressPostId,
+    wordpressPostUrl,
     wordpressSiteId: article.wordpressSiteId,
     categoryId: categoryToUse.id,
+    publishOrigin: options?.publishOrigin,
   });
 
   return {
     success: true,
+    updated: isUpdate,
     wordpressPostId,
+    wordpressPostUrl,
     featuredMediaId,
     article: updatedArticle,
   };

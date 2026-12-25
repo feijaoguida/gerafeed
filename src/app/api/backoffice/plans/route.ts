@@ -76,6 +76,31 @@ export async function POST(request: Request) {
     const decMonthly = toDecimal(resolvedMonthlyPrice);
     const decDiscount = toDecimal(resolvedAnnualDiscount);
 
+    // Clamp auto-post quantity limits server-side (1..5)
+    let normalizedFeatures: Array<{ featureId: string; enabled: boolean; limit: number | null }> = [];
+    if (Array.isArray(features) && features.length > 0) {
+      const dbFeatures = await prisma.feature.findMany({
+        where: { id: { in: features.map((f: { featureId: string }) => f.featureId).filter(Boolean) } },
+        select: { id: true, key: true },
+      });
+      const keyById = new Map(dbFeatures.map((f) => [f.id, f.key]));
+      normalizedFeatures = features
+        .filter((f: { featureId?: string }) => Boolean(f.featureId))
+        .map((f: { featureId: string; enabled?: boolean; limit?: number | null }) => {
+          const key = keyById.get(f.featureId);
+          let limit = typeof f.limit === "number" ? f.limit : null;
+          if (key === "auto_post_max_schedules_per_day" || key === "auto_post_max_posts_per_run") {
+            const raw = typeof f.limit === "number" && Number.isFinite(f.limit) ? Math.floor(f.limit) : 1;
+            limit = Math.min(5, Math.max(1, raw));
+          }
+          return {
+            featureId: f.featureId,
+            enabled: f.enabled !== undefined ? Boolean(f.enabled) : true,
+            limit,
+          };
+        });
+    }
+
     const plan = await prisma.plan.create({
       data: {
         name: name.trim(),
@@ -91,14 +116,10 @@ export async function POST(request: Request) {
         maxDailyArticles: typeof maxDailyArticles === "number" ? maxDailyArticles : parseInt(maxDailyArticles, 10) || 5,
         maxSources: typeof maxSources === "number" ? maxSources : parseInt(maxSources, 10) || 3,
         maxWordPressSites: typeof maxWordPressSites === "number" ? maxWordPressSites : parseInt(maxWordPressSites, 10) || 1,
-        ...(Array.isArray(features) && features.length > 0
+        ...(normalizedFeatures.length > 0
           ? {
               planFeatures: {
-                create: features.map((f: { featureId: string; enabled?: boolean; limit?: number }) => ({
-                  featureId: f.featureId,
-                  enabled: f.enabled !== undefined ? Boolean(f.enabled) : true,
-                  limit: typeof f.limit === "number" ? f.limit : null,
-                })),
+                create: normalizedFeatures,
               },
             }
           : {}),

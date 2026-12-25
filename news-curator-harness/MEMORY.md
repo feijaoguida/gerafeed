@@ -639,3 +639,22 @@ A contratação de planos no Asaas deve ser feita gerando a assinatura (`POST /v
   - **Proibido** rodar `npx prisma db seed`, `npm run db:seed`, `npx prisma migrate dev`, `npx prisma db push` ou `npx prisma migrate reset` contra produção.
   - Sempre validar zero drift após qualquer mudança com `npx prisma migrate status` e `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` (`0` = sem divergências).
 - **Histórico legado pré-2026-10**: As 14 tabelas/8 enums iniciais de Afiliados e Billing Asaas foram criadas originalmente via `db push` antes de 2026-10-06 e já existem em produção, mas não constam nas 15 migrations antigas; a migration `20261121164000_add_woocommerce_coupons_plan_history_antifraud_and_indexes` consolidou e aplicou todo o delta das Phases 37–43 em produção.
+
+
+## Phase 44 — Autopostagem RSS, Agendamento Manual e Atualização de Posts Publicados (2026-12-17)
+- **Features de Automação por Plano (`src/lib/billing-constants.ts` / `src/lib/billing.ts`)**:
+  - `scheduled_publishing` (`BOOLEAN`), `auto_post_enabled` (`BOOLEAN`), `auto_post_max_schedules_per_day` (`QUANTITY`, clamp servidor 1..5) e `auto_post_max_posts_per_run` (`QUANTITY`, clamp servidor 1..5, teto 25/dia).
+  - No Backoffice (`PlanManager`), os campos de quantidade de Autopostagem só aparecem quando o checkbox de Autopostagem é marcado, respeitando sempre o teto `maxDailyArticles` do plano em tempo de execução.
+- **Atualização de Matéria Já Publicada (`src/lib/wordpress.ts`)**:
+  - `publishArticleToWordPress` detecta `article.wordpressPostId && !options?.forceNewPost` e chama `POST /wp-json/wp/v2/posts/{wordpressPostId}` (modo UPDATE), sincronizando título, HTML, resumo, categoria, tags, imagem destacada, imagens inline e Yoast SEO sem duplicar posts, persistindo `wordpressPostUrl`. Se o WordPress retornar `404`, lança `WordPressPublishError` com código `WORDPRESS_POST_NOT_FOUND`.
+- **Agendamento Manual (`src/lib/automation/scheduled-publishing-service.ts`)**:
+  - Gerenciado no GeraFeed (`status: SCHEDULED`, `scheduledAt`, `publishingLockAt` com lock otimista de 5 min e até 3 tentativas), evitando o bug *Missed Schedule* do WordPress.
+- **Autopostagem RSS (`src/lib/automation/auto-post-service.ts`)**:
+  - Idempotência garantida no PostgreSQL pela constraint única `(configId, runDate, slotTime)` em `AutoPostRun`. Intercala candidatos novos entre feeds (round-robin) e pula notícias com baixa relevância quando configurado.
+- **Disparo Serverless (Vercel Hobby + Cloudflare Workers Cron Trigger)**:
+  - `GET / POST /api/cron/automation` (`maxDuration = 300`, orçamento seguro de 200s) protegido em modo Fail-Closed por `CRON_SECRET` via `crypto.timingSafeEqual`.
+  - Worker ultraleve em `cloudflare/cron-worker/` (`*/5 * * * *`) sem necessidade de `vercel.json` com cron frequente.
+
+## Invariante Multi-Tenant de `Article.originalUrl` (2026-12-17)
+- `Article.originalUrl` usa unicidade composta por workspace (`@@unique([workspaceId, originalUrl])`, índice `Article_workspaceId_originalUrl_key`, migration `20261217123000_article_unique_original_url_per_workspace`), nunca `@unique` global.
+- `processRssSources` (`src/lib/rss.ts`) e `AutoPostService` (`src/lib/automation/auto-post-service.ts`) tratam `P2002` em `prisma.article.create` como duplicata concorrente a ignorar, e `processRssSources` deduplica também entre fontes dentro da mesma execução via `processedUrlsInRun`.

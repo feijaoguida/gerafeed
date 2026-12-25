@@ -33,6 +33,7 @@ const PUBLIC_PREFIXES = [
   "/api/auth/",
   "/api/billing/coupons/validate",
   "/api/webhooks/",
+  "/api/cron/",
   "/_next/",
 ];
 

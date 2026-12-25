@@ -15,6 +15,7 @@ export async function GET() {
 
     const [
       pendingCount,
+      scheduledCount,
       publishedCount,
       rejectedCount,
       activeSourcesCount,
@@ -25,8 +26,10 @@ export async function GET() {
       articlesDailyUsed,
       articlesMonthlyUsed,
       sub,
+      autoPostConfig,
     ] = await Promise.all([
       prisma.article.count({ where: { workspaceId, status: "PENDING" } }),
+      prisma.article.count({ where: { workspaceId, status: "SCHEDULED" } }),
       prisma.article.count({ where: { workspaceId, status: "PUBLISHED" } }),
       prisma.article.count({ where: { workspaceId, status: "REJECTED" } }),
       prisma.source.count({ where: { workspaceId, active: true } }),
@@ -47,12 +50,17 @@ export async function GET() {
         },
       }),
       BillingService.getWorkspaceSubscription(workspaceId),
+      prisma.autoPostConfig.findUnique({
+        where: { workspaceId },
+        select: { enabled: true, schedules: true, postsPerRun: true },
+      }),
     ]);
 
     const plan = sub.plan;
 
     return NextResponse.json({
       pendingCount,
+      scheduledCount,
       publishedCount,
       rejectedCount,
       activeSourcesCount,
@@ -60,6 +68,13 @@ export async function GET() {
       offersCount,
       affiliateClicksCount,
       wordpressSitesCount,
+      autoPost: autoPostConfig
+        ? {
+            enabled: autoPostConfig.enabled,
+            schedulesCount: autoPostConfig.schedules.length,
+            postsPerRun: autoPostConfig.postsPerRun,
+          }
+        : { enabled: false, schedulesCount: 0, postsPerRun: 0 },
       planUsage: {
         planName: plan.name,
         planSlug: plan.slug,

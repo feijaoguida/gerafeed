@@ -374,6 +374,7 @@ export async function processRssSources(
   // 2. Process each source independently, applying limit per feed
   const createdArticles = [];
   const seenUrlsAcrossSources = new Set<string>();
+  const processedUrlsInRun = new Set<string>();
 
   for (const source of activeSources) {
     const items = await parseFeedUrl(source.rssUrl, source.id);
@@ -403,7 +404,9 @@ export async function processRssSources(
     });
 
     const existingUrlsSet = new Set(existingArticles.map((a) => a.originalUrl));
-    const newItems = uniqueItems.filter((c) => !existingUrlsSet.has(c.originalUrl));
+    const newItems = uniqueItems.filter(
+      (c) => !existingUrlsSet.has(c.originalUrl) && !processedUrlsInRun.has(c.originalUrl)
+    );
 
     // Apply limit per feed
     const selectedItems = newItems.slice(0, limitPerFeed);
@@ -420,21 +423,38 @@ export async function processRssSources(
         console.warn(`[RSS] Erro ao extrair conteúdo da URL ${item.originalUrl}:`, scrapeErr);
       }
 
-      const article = await prisma.article.create({
-        data: {
-          workspaceId,
-          sourceId: item.sourceId,
-          wordpressSiteId: defaultWpSiteId,
-          originalUrl: item.originalUrl,
-          originalTitle: item.originalTitle,
-          originalDescription: item.originalDescription,
-          originalContent: scrapedContent,
-          originalImageUrl: item.originalImageUrl,
-          originalPublishedAt: item.originalPublishedAt,
-          status: "PENDING",
-        },
-      });
-      createdArticles.push(article);
+      try {
+        const article = await prisma.article.create({
+          data: {
+            workspaceId,
+            sourceId: item.sourceId,
+            wordpressSiteId: defaultWpSiteId,
+            originalUrl: item.originalUrl,
+            originalTitle: item.originalTitle,
+            originalDescription: item.originalDescription,
+            originalContent: scrapedContent,
+            originalImageUrl: item.originalImageUrl,
+            originalPublishedAt: item.originalPublishedAt,
+            status: "PENDING",
+          },
+        });
+        processedUrlsInRun.add(item.originalUrl);
+        createdArticles.push(article);
+      } catch (createErr: unknown) {
+        if (
+          typeof createErr === "object" &&
+          createErr !== null &&
+          "code" in createErr &&
+          (createErr as { code?: string }).code === "P2002"
+        ) {
+          console.warn(
+            `[RSS] Artigo duplicado ignorado (workspace=${workspaceId}, url=${item.originalUrl})`
+          );
+          processedUrlsInRun.add(item.originalUrl);
+          continue;
+        }
+        throw createErr;
+      }
     }
   }
 

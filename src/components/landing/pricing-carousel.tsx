@@ -289,12 +289,46 @@ export function PricingCarousel({ plans }: PricingCarouselProps) {
                       </span>
                     </li>
 
-                    {plan.features.slice(0, 3).map((feat, fIdx) => (
-                      <li key={fIdx} className="flex items-center gap-3">
-                        <Check className="w-4 h-4 text-[#00C2A8] shrink-0" />
-                        <span>{feat.name}</span>
-                      </li>
-                    ))}
+                    {(() => {
+                      const hasAutoPost = plan.features.some((f) => f.key === "auto_post_enabled");
+                      const autoSchedules = Math.min(
+                        5,
+                        Math.max(1, plan.features.find((f) => f.key === "auto_post_max_schedules_per_day")?.limit ?? 1)
+                      );
+                      const autoPosts = Math.min(
+                        5,
+                        Math.max(1, plan.features.find((f) => f.key === "auto_post_max_posts_per_run")?.limit ?? 1)
+                      );
+                      const hasScheduled = plan.features.some((f) => f.key === "scheduled_publishing");
+                      const otherFeatures = plan.features.filter(
+                        (f) =>
+                          f.key !== "auto_post_enabled" &&
+                          f.key !== "auto_post_max_schedules_per_day" &&
+                          f.key !== "auto_post_max_posts_per_run" &&
+                          f.key !== "scheduled_publishing"
+                      );
+
+                      const highlights: string[] = [];
+                      if (hasAutoPost) {
+                        highlights.push(
+                          `Autopostagem RSS: até ${autoSchedules * autoPosts} posts/dia (${autoSchedules} horários × ${autoPosts})`
+                        );
+                      }
+                      if (hasScheduled) {
+                        highlights.push("Agendamento de postagens");
+                      }
+                      for (const feat of otherFeatures) {
+                        if (highlights.length >= 4) break;
+                        highlights.push(feat.name);
+                      }
+
+                      return highlights.map((label, fIdx) => (
+                        <li key={fIdx} className="flex items-center gap-3">
+                          <Check className="w-4 h-4 text-[#00C2A8] shrink-0" />
+                          <span>{label}</span>
+                        </li>
+                      ));
+                    })()}
 
                     {plan.features.length === 0 && isFree && (
                       <li className="flex items-center gap-3">

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { ArticleStatus, Prisma } from "@prisma/client";
+import { ArticlePublishOrigin, ArticleStatus, Prisma } from "@prisma/client";
 import { getSessionWorkspaceId } from "@/lib/workspace";
 import { CommercialArticleType } from "@/lib/affiliate";
 
@@ -15,16 +15,35 @@ export async function GET(request: Request) {
     const wordpressSiteIdParam = searchParams.get("wordpressSiteId") || searchParams.get("wordpress");
     const commercialTypeParam = searchParams.get("commercialType");
     const isAffiliateParam = searchParams.get("isAffiliate");
+    const publishOriginParam = searchParams.get("publishOrigin");
+    const searchParam = searchParams.get("search")?.trim();
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
+    const includeCounts = searchParams.get("includeCounts") === "true";
 
     const whereClause: Prisma.ArticleWhereInput = {
       workspaceId,
     };
 
     // Filter by Status
-    if (statusParam && ["PENDING", "PUBLISHED", "REJECTED"].includes(statusParam.toUpperCase())) {
+    if (statusParam && ["PENDING", "SCHEDULED", "PUBLISHED", "REJECTED"].includes(statusParam.toUpperCase())) {
       whereClause.status = statusParam.toUpperCase() as ArticleStatus;
+    }
+
+    // Filter by Publish Origin
+    if (
+      publishOriginParam &&
+      ["MANUAL", "SCHEDULED", "AUTO_POST"].includes(publishOriginParam.toUpperCase())
+    ) {
+      whereClause.publishOrigin = publishOriginParam.toUpperCase() as ArticlePublishOrigin;
+    }
+
+    // Search by editorial or original title
+    if (searchParam) {
+      whereClause.OR = [
+        { title: { contains: searchParam, mode: "insensitive" } },
+        { originalTitle: { contains: searchParam, mode: "insensitive" } },
+      ];
     }
 
     // Filter by Commercial / Affiliate Type
@@ -98,6 +117,7 @@ export async function GET(request: Request) {
       aiScore: true,
       status: true,
       wordpressPostId: true,
+      wordpressPostUrl: true,
       modifiedImageUrl: true,
       generatedImageUrl: true,
       imagePrompt: true,
@@ -105,6 +125,10 @@ export async function GET(request: Request) {
       processedAt: true,
       needsRepublish: true,
       lastPublishedAt: true,
+      scheduledAt: true,
+      scheduledTimezone: true,
+      scheduleLastError: true,
+      publishOrigin: true,
       tags: true,
       createdAt: true,
       updatedAt: true,
@@ -129,26 +153,56 @@ export async function GET(request: Request) {
         : {}),
     };
 
-    const [articles, totalCount] = await Promise.all([
+    const orderByClause: Prisma.ArticleOrderByWithRelationInput =
+      whereClause.status === "SCHEDULED"
+        ? { scheduledAt: "asc" }
+        : whereClause.status === "PUBLISHED"
+        ? { lastPublishedAt: "desc" }
+        : { createdAt: "desc" };
+
+    const [articles, totalCount, statusGroups] = await Promise.all([
       prisma.article.findMany({
         where: whereClause,
-        orderBy: { createdAt: "desc" },
+        orderBy: orderByClause,
         take: limit,
         skip,
         select: selectFields,
       }),
       isPaginatedResponse ? prisma.article.count({ where: whereClause }) : Promise.resolve(0),
+      includeCounts
+        ? prisma.article.groupBy({
+            by: ["status"],
+            where: { workspaceId },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
     ]);
 
-    if (isPaginatedResponse) {
+    const counts = includeCounts
+      ? statusGroups.reduce(
+          (acc, row) => {
+            acc[row.status] = row._count._all;
+            acc.ALL += row._count._all;
+            return acc;
+          },
+          { PENDING: 0, SCHEDULED: 0, PUBLISHED: 0, REJECTED: 0, ALL: 0 } as Record<string, number>
+        )
+      : undefined;
+
+    if (isPaginatedResponse || includeCounts) {
       return NextResponse.json({
         articles,
-        pagination: {
-          page,
-          limit,
-          total: totalCount,
-          totalPages: Math.ceil(totalCount / limit) || 1,
-        },
+        ...(counts ? { counts } : {}),
+        ...(isPaginatedResponse
+          ? {
+              pagination: {
+                page,
+                limit,
+                total: totalCount,
+                totalPages: Math.ceil(totalCount / limit) || 1,
+              },
+            }
+          : {}),
       });
     }
 

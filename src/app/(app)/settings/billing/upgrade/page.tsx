@@ -107,9 +107,34 @@ function getPlanFeatureList(plan: PlanData): string[] {
 
   // Linked system features from database
   if (Array.isArray(plan.planFeatures)) {
+    const autoPostEnabled = plan.planFeatures.some(
+      (pf) => pf.enabled && pf.feature?.key === "auto_post_enabled"
+    );
+    const autoPostSchedules = plan.planFeatures.find(
+      (pf) => pf.enabled && pf.feature?.key === "auto_post_max_schedules_per_day"
+    )?.limit;
+    const autoPostPosts = plan.planFeatures.find(
+      (pf) => pf.enabled && pf.feature?.key === "auto_post_max_posts_per_run"
+    )?.limit;
+
+    if (autoPostEnabled) {
+      const s = Math.min(5, Math.max(1, autoPostSchedules ?? 1));
+      const p = Math.min(5, Math.max(1, autoPostPosts ?? 1));
+      items.push(`Autopostagem RSS: até ${s * p} posts/dia (${s}×${p})`);
+    }
+
     for (const pf of plan.planFeatures) {
       if (pf.enabled && pf.feature) {
-        if (pf.feature.key === "affiliate_module") {
+        if (
+          pf.feature.key === "auto_post_enabled" ||
+          pf.feature.key === "auto_post_max_schedules_per_day" ||
+          pf.feature.key === "auto_post_max_posts_per_run"
+        ) {
+          continue;
+        }
+        if (pf.feature.key === "scheduled_publishing") {
+          items.push("Agendamento de postagens por data e hora");
+        } else if (pf.feature.key === "affiliate_module") {
           items.push("Módulo de Afiliados completo");
         } else if (pf.feature.key === "affiliate_analytics") {
           items.push("Analytics de Afiliados");

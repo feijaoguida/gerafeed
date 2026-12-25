@@ -16,6 +16,12 @@ import {
   Layers,
   Sparkles,
   FileEdit,
+  Clock,
+  CheckCircle2,
+  Search,
+  Bot,
+  Send,
+  XCircle,
 } from "lucide-react";
 
 import { PageHeader } from "@/components/design-system/page-header";
@@ -39,8 +45,15 @@ interface Article {
   originalUrl: string;
   originalPublishedAt: string | null;
   createdAt: string;
-  status: "PENDING" | "PUBLISHED" | "REJECTED";
+  status: "PENDING" | "SCHEDULED" | "PUBLISHED" | "REJECTED";
   aiScore: number | null;
+  wordpressPostId?: number | null;
+  wordpressPostUrl?: string | null;
+  lastPublishedAt?: string | null;
+  needsRepublish?: boolean;
+  scheduledAt?: string | null;
+  scheduleLastError?: string | null;
+  publishOrigin?: "MANUAL" | "SCHEDULED" | "AUTO_POST";
   source?: { id: string; name: string; creditName?: string | null } | null;
   wordpressSite?: { id: string; name: string; url: string } | null;
   suggestedCategory: { id: string; name: string } | null;
@@ -110,15 +123,19 @@ function RssPublishingQueueContent() {
   const rawStatus = searchParams.get("status");
   const rawSource = searchParams.get("sourceId") || searchParams.get("feed") || "ALL";
   const rawWp = searchParams.get("wordpressSiteId") || searchParams.get("wordpress") || "ALL";
+  const rawOrigin = searchParams.get("publishOrigin") || "ALL";
+  const rawSearch = searchParams.get("search") || "";
   const rawStart = searchParams.get("startDate") || "";
   const rawEnd = searchParams.get("endDate") || "";
 
   const statusFilter =
-    rawStatus && ["PENDING", "PUBLISHED", "REJECTED", "ALL"].includes(rawStatus.toUpperCase())
+    rawStatus && ["PENDING", "SCHEDULED", "PUBLISHED", "REJECTED", "ALL"].includes(rawStatus.toUpperCase())
       ? rawStatus.toUpperCase()
       : "PENDING";
   const sourceFilter = rawSource;
   const wpFilter = rawWp;
+  const originFilter = rawOrigin;
+  const searchQuery = rawSearch;
   const startDate = rawStart;
   const endDate = rawEnd;
 
@@ -126,6 +143,17 @@ function RssPublishingQueueContent() {
   const [availableWpSites, setAvailableWpSites] = useState<WordPressSiteOption[]>([]);
 
   const [articles, setArticles] = useState<Article[]>([]);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({
+    PENDING: 0,
+    SCHEDULED: 0,
+    PUBLISHED: 0,
+    REJECTED: 0,
+    ALL: 0,
+  });
+  const [searchInput, setSearchInput] = useState(rawSearch);
+  const debouncedSearch = useDebounce(searchInput, 400);
+  const [isPublishingNowId, setIsPublishingNowId] = useState<string | null>(null);
+  const [isCancelingScheduleId, setIsCancelingScheduleId] = useState<string | null>(null);
   const [isProcessingRss, setIsProcessingRss] = useState(false);
   const [isSyncingWp, setIsSyncingWp] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -183,9 +211,12 @@ function RssPublishingQueueContent() {
   const fetchArticles = async () => {
     try {
       const params = new URLSearchParams();
+      params.set("includeCounts", "true");
       if (statusFilter !== "ALL") params.set("status", statusFilter);
       if (sourceFilter !== "ALL") params.set("sourceId", sourceFilter);
       if (wpFilter !== "ALL") params.set("wordpressSiteId", wpFilter);
+      if (originFilter !== "ALL") params.set("publishOrigin", originFilter);
+      if (searchQuery) params.set("search", searchQuery);
       if (startDate) params.set("startDate", startDate);
       if (endDate) params.set("endDate", endDate);
 
@@ -193,6 +224,7 @@ function RssPublishingQueueContent() {
       if (!res.ok) throw new Error("Falha ao buscar notícias.");
       const data = await res.json();
       setArticles(Array.isArray(data) ? data : Array.isArray(data?.articles) ? data.articles : []);
+      if (data?.counts) setStatusCounts(data.counts);
     } catch (err) {
       setErrorMessage((err as Error).message);
     } finally {
@@ -205,9 +237,12 @@ function RssPublishingQueueContent() {
     async function loadArticles() {
       try {
         const params = new URLSearchParams();
+        params.set("includeCounts", "true");
         if (statusFilter !== "ALL") params.set("status", statusFilter);
         if (sourceFilter !== "ALL") params.set("sourceId", sourceFilter);
         if (wpFilter !== "ALL") params.set("wordpressSiteId", wpFilter);
+        if (originFilter !== "ALL") params.set("publishOrigin", originFilter);
+        if (searchQuery) params.set("search", searchQuery);
         if (startDate) params.set("startDate", startDate);
         if (endDate) params.set("endDate", endDate);
 
@@ -216,6 +251,7 @@ function RssPublishingQueueContent() {
         const data = await res.json();
         if (!ignore) {
           setArticles(Array.isArray(data) ? data : Array.isArray(data?.articles) ? data.articles : []);
+          if (data?.counts) setStatusCounts(data.counts);
         }
       } catch (err) {
         if (!ignore) {
@@ -232,12 +268,14 @@ function RssPublishingQueueContent() {
     return () => {
       ignore = true;
     };
-  }, [statusFilter, sourceFilter, wpFilter, startDate, endDate]);
+  }, [statusFilter, sourceFilter, wpFilter, originFilter, searchQuery, startDate, endDate]);
 
   const updateFilters = (newFilters: {
     status?: string;
     sourceId?: string;
     wordpressSiteId?: string;
+    publishOrigin?: string;
+    search?: string;
     startDate?: string;
     endDate?: string;
   }) => {
@@ -255,6 +293,14 @@ function RssPublishingQueueContent() {
       if (newFilters.wordpressSiteId === "ALL") params.delete("wordpressSiteId");
       else params.set("wordpressSiteId", newFilters.wordpressSiteId);
     }
+    if (newFilters.publishOrigin !== undefined) {
+      if (newFilters.publishOrigin === "ALL") params.delete("publishOrigin");
+      else params.set("publishOrigin", newFilters.publishOrigin);
+    }
+    if (newFilters.search !== undefined) {
+      if (!newFilters.search.trim()) params.delete("search");
+      else params.set("search", newFilters.search.trim());
+    }
     if (newFilters.startDate !== undefined) {
       if (!newFilters.startDate) params.delete("startDate");
       else params.set("startDate", newFilters.startDate);
@@ -266,6 +312,13 @@ function RssPublishingQueueContent() {
 
     router.push(`?${params.toString()}`);
   };
+
+  useEffect(() => {
+    if (debouncedSearch !== searchQuery) {
+      updateFilters({ search: debouncedSearch });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   const handleProcessRss = async () => {
     setIsProcessingRss(true);
@@ -415,15 +468,59 @@ function RssPublishingQueueContent() {
     }
   };
 
-  const handleRepublish = async (articleId: string) => {
+  const handleRestoreToPending = async (articleId: string) => {
     try {
-      const res = await fetch(`/api/articles/${articleId}/republish`, { method: "POST" });
+      const res = await fetch(`/api/articles/${articleId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "PENDING" }),
+      });
       if (!res.ok) throw new Error("Erro ao restaurar notícia.");
 
       setSuccessMessage("Notícia restaurada para a fila de pendentes.");
       fetchArticles();
     } catch (err) {
       setErrorMessage((err as Error).message);
+    }
+  };
+
+  const handlePublishScheduledNow = async (articleId: string) => {
+    setIsPublishingNowId(articleId);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const res = await fetch(`/api/articles/${articleId}/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao publicar matéria agora.");
+      setSuccessMessage("Matéria agendada publicada imediatamente no WordPress!");
+      fetchArticles();
+    } catch (err) {
+      setErrorMessage((err as Error).message);
+    } finally {
+      setIsPublishingNowId(null);
+    }
+  };
+
+  const handleCancelSchedule = async (articleId: string) => {
+    setIsCancelingScheduleId(articleId);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const res = await fetch(`/api/articles/${articleId}/schedule`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao cancelar agendamento.");
+      setSuccessMessage("Agendamento cancelado. A matéria voltou para Pendentes.");
+      fetchArticles();
+    } catch (err) {
+      setErrorMessage((err as Error).message);
+    } finally {
+      setIsCancelingScheduleId(null);
     }
   };
 
@@ -539,6 +636,40 @@ function RssPublishingQueueContent() {
         </Alert>
       )}
 
+      {/* Status Quick Tabs */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 bg-surface rounded-2xl border border-border shadow-xs">
+        {[
+          { key: "PENDING", label: "Pendentes", count: statusCounts.PENDING ?? 0 },
+          { key: "SCHEDULED", label: "Agendadas", count: statusCounts.SCHEDULED ?? 0 },
+          { key: "PUBLISHED", label: "Publicadas", count: statusCounts.PUBLISHED ?? 0 },
+          { key: "REJECTED", label: "Rejeitadas", count: statusCounts.REJECTED ?? 0 },
+          { key: "ALL", label: "Todas", count: statusCounts.ALL ?? 0 },
+        ].map((tab) => {
+          const active = statusFilter === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => updateFilters({ status: tab.key })}
+              className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                active
+                  ? "bg-primary text-white shadow-sm"
+                  : "text-muted-foreground hover:text-foreground hover:bg-surface-muted/60"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  active ? "bg-white/20 text-white" : "bg-surface-muted text-foreground"
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filter Bar com Card */}
       <Card className="p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -547,38 +678,53 @@ function RssPublishingQueueContent() {
             Filtros de Publicação & Destino
           </div>
 
-          {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                updateFilters({
-                  status: "PENDING",
-                  sourceId: "ALL",
-                  wordpressSiteId: "ALL",
-                  startDate: "",
-                  endDate: "",
-                })
-              }
-              leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
-              className="text-xs text-muted-foreground hover:text-foreground"
-            >
-              Limpar filtros
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="w-full sm:w-64">
+              <Input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Buscar por título da matéria..."
+                leadingIcon={<Search className="w-4 h-4 text-muted-foreground" />}
+              />
+            </div>
+
+            {(hasActiveFilters || originFilter !== "ALL" || Boolean(searchQuery)) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSearchInput("");
+                  updateFilters({
+                    status: "PENDING",
+                    sourceId: "ALL",
+                    wordpressSiteId: "ALL",
+                    publishOrigin: "ALL",
+                    search: "",
+                    startDate: "",
+                    endDate: "",
+                  });
+                }}
+                leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                className="text-xs text-muted-foreground hover:text-foreground"
+              >
+                Limpar filtros
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-6 xl:grid-cols-5 gap-3.5">
-          {/* Status */}
-          <FormField label="Status da Notícia" className="md:col-span-2 xl:col-span-1">
+          {/* Publish Origin */}
+          <FormField label="Origem da Publicação" className="md:col-span-2 xl:col-span-1">
             <Select
-              value={statusFilter}
-              onChange={(e) => updateFilters({ status: e.target.value })}
+              value={originFilter}
+              onChange={(e) => updateFilters({ publishOrigin: e.target.value })}
             >
-              <option value="PENDING">Pendentes de Revisão</option>
-              <option value="PUBLISHED">Publicadas</option>
-              <option value="REJECTED">Rejeitadas</option>
-              <option value="ALL">Todos os Status</option>
+              <option value="ALL">Todas as Origens</option>
+              <option value="MANUAL">Curadoria Manual</option>
+              <option value="SCHEDULED">Agendamento Manual</option>
+              <option value="AUTO_POST">Autopostagem RSS</option>
             </Select>
           </FormField>
 
@@ -691,8 +837,15 @@ function RssPublishingQueueContent() {
                           Pendente
                         </Badge>
                       )}
+                      {art.status === "SCHEDULED" && (
+                        <Badge variant="purple" size="sm" className="flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          Agendada
+                        </Badge>
+                      )}
                       {art.status === "PUBLISHED" && (
-                        <Badge variant="success" size="sm">
+                        <Badge variant="success" size="sm" className="flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
                           Publicado
                         </Badge>
                       )}
@@ -701,11 +854,37 @@ function RssPublishingQueueContent() {
                           Rejeitado
                         </Badge>
                       )}
+                      {art.publishOrigin === "AUTO_POST" && (
+                        <Badge variant="outline" size="sm" className="flex items-center gap-1 text-purple-600 dark:text-purple-400 border-purple-500/30">
+                          <Bot className="w-3 h-3" />
+                          Autopostagem
+                        </Badge>
+                      )}
+                      {art.needsRepublish && art.status === "PUBLISHED" && (
+                        <Badge variant="warning" size="sm">
+                          Edições não sincronizadas
+                        </Badge>
+                      )}
                     </div>
 
                     <h3 className="font-heading text-base sm:text-lg font-bold text-foreground leading-snug break-words">
                       {art.title || art.originalTitle}
                     </h3>
+                    {art.status === "SCHEDULED" && art.scheduledAt && (
+                      <p className="text-xs font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        Agendada para{" "}
+                        {new Date(art.scheduledAt).toLocaleString("pt-BR", {
+                          timeZone: "America/Sao_Paulo",
+                          day: "2-digit",
+                          month: "2-digit",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                        {art.scheduleLastError ? ` • Erro: ${art.scheduleLastError}` : ""}
+                      </p>
+                    )}
                     <p className="font-sans text-sm text-muted-foreground line-clamp-2 leading-relaxed">
                       {art.summary || "Notícia capturada via RSS aguardando reescrita ou revisão editorial."}
                     </p>
@@ -773,12 +952,47 @@ function RssPublishingQueueContent() {
                       </>
                     )}
 
+                    {art.status === "SCHEDULED" && (
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="md"
+                          onClick={() => handleCancelSchedule(art.id)}
+                          isLoading={isCancelingScheduleId === art.id}
+                          className="text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 flex-1 sm:flex-initial"
+                          leadingIcon={<XCircle className="w-4 h-4" />}
+                        >
+                          Cancelar
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="md"
+                          onClick={() => handlePublishScheduledNow(art.id)}
+                          isLoading={isPublishingNowId === art.id}
+                          className="flex-1 sm:flex-initial"
+                          leadingIcon={<Send className="w-4 h-4 text-primary" />}
+                        >
+                          Publicar Agora
+                        </Button>
+                        <Link href={`/articles/${art.id}`} className="flex-1 sm:flex-initial">
+                          <Button
+                            variant="gradient"
+                            size="md"
+                            className="w-full sm:w-auto"
+                            leadingIcon={<Edit3 className="w-4 h-4" />}
+                          >
+                            Editar / Reagendar
+                          </Button>
+                        </Link>
+                      </>
+                    )}
+
                     {art.status === "REJECTED" && (
                       <Button
                         variant="outline"
                         size="md"
                         className="w-full sm:w-auto"
-                        onClick={() => handleRepublish(art.id)}
+                        onClick={() => handleRestoreToPending(art.id)}
                         leadingIcon={<RotateCcw className="w-4 h-4" />}
                       >
                         Restaurar para Pendentes
@@ -786,16 +1000,35 @@ function RssPublishingQueueContent() {
                     )}
 
                     {art.status === "PUBLISHED" && (
-                      <Link href={`/articles/${art.id}`} className="w-full sm:w-auto">
-                        <Button
-                          variant="outline"
-                          size="md"
-                          className="w-full sm:w-auto"
-                          leadingIcon={<Edit3 className="w-4 h-4" />}
-                        >
-                          Ver / Editar Publicação
-                        </Button>
-                      </Link>
+                      <>
+                        {art.wordpressPostUrl && (
+                          <a
+                            href={art.wordpressPostUrl}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="w-full sm:w-auto"
+                          >
+                            <Button
+                              variant="ghost"
+                              size="md"
+                              className="w-full sm:w-auto text-primary"
+                              leadingIcon={<ExternalLink className="w-4 h-4" />}
+                            >
+                              Abrir no Site
+                            </Button>
+                          </a>
+                        )}
+                        <Link href={`/articles/${art.id}`} className="w-full sm:w-auto">
+                          <Button
+                            variant="outline"
+                            size="md"
+                            className="w-full sm:w-auto"
+                            leadingIcon={<Edit3 className="w-4 h-4" />}
+                          >
+                            Editar e Atualizar Post
+                          </Button>
+                        </Link>
+                      </>
                     )}
                   </div>
                 </div>

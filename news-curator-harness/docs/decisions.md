@@ -756,3 +756,14 @@ Decisões:
    - 14 tabelas e 8 enums mais antigos dos módulos iniciais de Afiliados e Billing Asaas (`AffiliateProgram`, `ProductCategory`, `Product`, `ProductOffer`, `PromptTemplate`, `ArticleProduct`, `AffiliateClick`, `ProductReviewSample`, `ProductReferenceSource`, `ArticleAffiliatePlacement`, `BillingProfile`, `BillingCheckoutSession`, `ProviderWebhookEvent`, `Invoice`) já existiam no banco de produção antes da auditoria de 2026-11-21, porém foram criados no passado via `db push` fora do histórico de `prisma/migrations/`. Caso seja necessário subir um banco totalmente vazio apenas com `prisma migrate deploy` no futuro, será preciso gerar uma migration de baseline histórica para essas tabelas anteriores.
 
 
+
+
+## ADR-101 — Unicidade Composta de `Article.originalUrl` por Workspace (`@@unique([workspaceId, originalUrl])`)
+Status: Accepted & Implemented (2026-12-17).
+
+Contexto:
+O campo `Article.originalUrl` possuía `@unique` global (`Article_originalUrl_key`), enquanto `processRssSources` (`src/lib/rss.ts`) e `AutoPostService` (`src/lib/automation/auto-post-service.ts`) deduplicavam URLs filtrando apenas por `workspaceId`. Em ambiente multi-tenant, quando dois workspaces importavam a mesma notícia RSS, o segundo falhava com `P2002` (`Unique constraint failed on the fields: ("originalUrl")`) retornando HTTP 500 em `POST /api/rss/process`. Além disso, fontes distintas do mesmo workspace retornando a mesma URL na mesma execução ou chamadas concorrentes podiam colidir no `prisma.article.create`.
+
+Decisões:
+1. **Unicidade Escopada por Tenant**: Substituir `Article_originalUrl_key` pelo índice único composto `Article_workspaceId_originalUrl_key` (`@@unique([workspaceId, originalUrl])` no `prisma/schema.prisma`) via migration versionada e idempotente `20261217123000_article_unique_original_url_per_workspace`.
+2. **Deduplicação Cross-Source e Tratamento Idempotente de `P2002`**: `processRssSources` passa a rastrear URLs já processadas entre fontes na mesma execução (`processedUrlsInRun`), e tanto `src/lib/rss.ts` quanto `src/lib/automation/auto-post-service.ts` tratam `P2002` no `prisma.article.create` ignorando a duplicata concorrente com segurança em vez de falhar o processamento.

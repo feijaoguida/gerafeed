@@ -87,6 +87,12 @@ export class ArticlePersistenceService {
         summary: true,
         status: true,
         needsRepublish: true,
+        categoryId: true,
+        tags: true,
+        selectedImage: true,
+        seoTitle: true,
+        seoDescription: true,
+        seoFocusKeyword: true,
         ...(hasContentUpdate ? { content: true } : {}),
         ...(hasContentUpdate || hasExplicitItems ? { canonicalContent: true } : {}),
         articleProducts: {
@@ -250,13 +256,27 @@ export class ArticlePersistenceService {
     // 7. Check if published article requires republishing
     let needsRepublish = existing.needsRepublish;
     if (existing.status === "PUBLISHED") {
+      const existingTagsStr = (existing.tags || []).join(",");
+      const nextTagsStr = Array.isArray(payload.tags)
+        ? payload.tags.map((t) => String(t).trim()).filter(Boolean).join(",")
+        : existingTagsStr;
+
       const contentChanged =
         (payload.content !== undefined &&
           payload.content.trim() !== (existingContent || "").trim()) ||
         (payload.title !== undefined &&
           payload.title.trim() !== (existing.title || "").trim()) ||
         (payload.summary !== undefined &&
-          payload.summary.trim() !== (existing.summary || "").trim());
+          payload.summary.trim() !== (existing.summary || "").trim()) ||
+        (payload.categoryId !== undefined && payload.categoryId !== existing.categoryId) ||
+        (Array.isArray(payload.tags) && nextTagsStr !== existingTagsStr) ||
+        (payload.selectedImage !== undefined &&
+          payload.selectedImage.toUpperCase() !== (existing.selectedImage || "ORIGINAL").toUpperCase()) ||
+        (payload.seoTitle !== undefined && payload.seoTitle.trim() !== (existing.seoTitle || "").trim()) ||
+        (payload.seoDescription !== undefined &&
+          payload.seoDescription.trim() !== (existing.seoDescription || "").trim()) ||
+        (payload.seoFocusKeyword !== undefined &&
+          payload.seoFocusKeyword.trim() !== (existing.seoFocusKeyword || "").trim());
 
       if (contentChanged) {
         needsRepublish = true;
@@ -287,8 +307,16 @@ export class ArticlePersistenceService {
     if (typeof payload.seoFocusKeyword === "string") dataToUpdate.seoFocusKeyword = payload.seoFocusKeyword.trim();
     if (typeof payload.seoTitle === "string") dataToUpdate.seoTitle = payload.seoTitle.trim();
     if (typeof payload.seoDescription === "string") dataToUpdate.seoDescription = payload.seoDescription.trim();
-    if (typeof payload.status === "string" && ["PENDING", "PUBLISHED", "REJECTED"].includes(payload.status.toUpperCase())) {
+    if (
+      typeof payload.status === "string" &&
+      ["PENDING", "SCHEDULED", "PUBLISHED", "REJECTED"].includes(payload.status.toUpperCase())
+    ) {
       dataToUpdate.status = payload.status.toUpperCase() as ArticleStatus;
+      if (payload.status.toUpperCase() === "PENDING" && existing.status === "SCHEDULED") {
+        dataToUpdate.scheduledAt = null;
+        dataToUpdate.publishingLockAt = null;
+        dataToUpdate.scheduleLastError = null;
+      }
     }
     if (typeof payload.selectedImage === "string" && ["ORIGINAL", "MODIFIED", "AI_GENERATED"].includes(payload.selectedImage.toUpperCase())) {
       dataToUpdate.selectedImage = payload.selectedImage.toUpperCase();

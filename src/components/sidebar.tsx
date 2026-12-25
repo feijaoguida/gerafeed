@@ -27,6 +27,10 @@ import {
   HelpCircle,
   Map,
   FileEdit,
+  Clock,
+  CheckCircle2,
+  Bot,
+  Newspaper,
 } from "lucide-react";
 
 import { ThemeToggle, ThemeToggleRow } from "@/components/theme-toggle";
@@ -43,10 +47,14 @@ export function Sidebar({
   isSuperAdmin = false,
   hasAffiliateModule = false,
   hasManualCreation = true,
+  hasAutoPost = false,
+  scheduledCount = 0,
 }: {
   isSuperAdmin?: boolean;
   hasAffiliateModule?: boolean;
   hasManualCreation?: boolean;
+  hasAutoPost?: boolean;
+  scheduledCount?: number;
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -141,6 +149,36 @@ export function Sidebar({
                 icon={<FileEdit className="w-4 h-4 text-primary" />}
                 active={isActive("/publishing/manual")}
                 badge={!hasManualCreation ? "PRO" : undefined}
+                onClick={() => setIsMobileOpen(false)}
+              />
+              <SidebarItem
+                href="/publishing/auto-post"
+                label="Autopostagem RSS"
+                icon={<Bot className="w-4 h-4 text-purple-500" />}
+                active={isActive("/publishing/auto-post")}
+                badge={!hasAutoPost ? "PRO" : undefined}
+                onClick={() => setIsMobileOpen(false)}
+              />
+              <SidebarItem
+                href="/articles"
+                label="Minhas Postagens"
+                icon={<Newspaper className="w-4 h-4" />}
+                active={pathname === "/articles" && (!currentStatus || currentStatus === "PENDING" || currentStatus === "ALL" || currentStatus === "REJECTED")}
+                onClick={() => setIsMobileOpen(false)}
+              />
+              <SidebarItem
+                href="/articles?status=SCHEDULED"
+                label="Agendadas"
+                icon={<Clock className="w-4 h-4 text-purple-500" />}
+                active={pathname === "/articles" && currentStatus === "SCHEDULED"}
+                badge={scheduledCount > 0 ? String(scheduledCount) : undefined}
+                onClick={() => setIsMobileOpen(false)}
+              />
+              <SidebarItem
+                href="/articles?status=PUBLISHED"
+                label="Publicadas"
+                icon={<CheckCircle2 className="w-4 h-4 text-[#00C2A8]" />}
+                active={pathname === "/articles" && currentStatus === "PUBLISHED"}
                 onClick={() => setIsMobileOpen(false)}
               />
               <SidebarItem

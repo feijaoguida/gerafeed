@@ -107,6 +107,8 @@ model Workspace {
   systemErrorLogs            SystemErrorLog[]
   couponRedemptions          CouponRedemption[]
   planHistories              PlanHistory[]
+  autoPostConfig             AutoPostConfig?
+  autoPostRuns               AutoPostRun[]
 }
 
 // ---------------------------------------------------------------------------
@@ -234,8 +236,28 @@ model WorkspaceUser {
 
 enum ArticleStatus {
   PENDING
+  SCHEDULED
   REJECTED
   PUBLISHED
+}
+
+enum ArticlePublishOrigin {
+  MANUAL
+  SCHEDULED
+  AUTO_POST
+}
+
+enum AutoPostTriggerType {
+  CRON
+  MANUAL
+}
+
+enum AutoPostRunStatus {
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+  SKIPPED
 }
 
 model Source {
@@ -270,6 +292,7 @@ model WordPressCategory {
   updatedAt         DateTime       @updatedAt
   suggestedArticles Article[]      @relation("SuggestedCategory")
   selectedArticles  Article[]      @relation("SelectedCategory")
+  autoPostConfigs   AutoPostConfig[]
 
   @@unique([workspaceId, wordpressId])
   @@index([workspaceId])
@@ -292,7 +315,7 @@ model Article {
   workspace           Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   sourceId            String?
   source              Source?                @relation(fields: [sourceId], references: [id], onDelete: Cascade)
-  originalUrl         String?                @unique
+  originalUrl         String?
   originalTitle       String?
   originalDescription String?
   originalContent     String?
@@ -314,6 +337,7 @@ model Article {
   aiScore             Float?
   status              ArticleStatus          @default(PENDING)
   wordpressPostId     Int?
+  wordpressPostUrl    String?
   wordpressSiteId     String?
   wordpressSite       WordPressSite?         @relation(fields: [wordpressSiteId], references: [id], onDelete: SetNull)
   modifiedImageUrl    String?
@@ -324,6 +348,12 @@ model Article {
   renderedContentHash String?
   needsRepublish      Boolean                @default(false)
   lastPublishedAt     DateTime?
+  scheduledAt         DateTime?
+  scheduledTimezone   String?                @default("America/Sao_Paulo")
+  scheduleAttempts    Int                    @default(0)
+  scheduleLastError   String?                @db.Text
+  publishingLockAt    DateTime?
+  publishOrigin       ArticlePublishOrigin   @default(MANUAL)
   promptTemplateId    String?
   promptTemplateVersion Int?
   promptTemplate      PromptTemplate?        @relation(fields: [promptTemplateId], references: [id], onDelete: SetNull)
@@ -333,6 +363,7 @@ model Article {
   affiliateClicks     AffiliateClick[]
   affiliatePlacements ArticleAffiliatePlacement[]
 
+  @@unique([workspaceId, originalUrl])
   @@index([workspaceId])
   @@index([workspaceId, status, createdAt(sort: Desc)])
   @@index([workspaceId, processedAt])
@@ -341,6 +372,9 @@ model Article {
   @@index([workspaceId, originalPublishedAt])
   @@index([workspaceId, commercialType])
   @@index([workspaceId, needsRepublish])
+  @@index([status, scheduledAt])
+  @@index([workspaceId, status, scheduledAt])
+  @@index([workspaceId, publishOrigin])
   @@index([promptTemplateId])
   @@index([sourceId])
   @@index([wordpressSiteId])
@@ -378,6 +412,7 @@ model WordPressSite {
   categories                   WordPressCategory[]
   articles                     Article[]
   products                     Product[]
+  autoPostConfigs              AutoPostConfig[]
 
   @@unique([workspaceId, name])
   @@index([workspaceId])
@@ -971,4 +1006,62 @@ model SiteRegistrationHistory {
   @@index([workspaceId])
   @@index([status])
   @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 44: Autopostagem Automática RSS e Histórico de Execuções
+// ---------------------------------------------------------------------------
+
+model AutoPostConfig {
+  id                 String             @id @default(cuid())
+  workspaceId        String             @unique
+  workspace          Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  enabled            Boolean            @default(false)
+  schedules          String[]           @default([])
+  postsPerRun        Int                @default(1)
+  timezone           String             @default("America/Sao_Paulo")
+  wordpressSiteId    String?
+  wordpressSite      WordPressSite?     @relation(fields: [wordpressSiteId], references: [id], onDelete: SetNull)
+  defaultCategoryId  String?
+  defaultCategory    WordPressCategory? @relation(fields: [defaultCategoryId], references: [id], onDelete: SetNull)
+  sourceIds          String[]           @default([])
+  publishStatus      String             @default("publish")
+  ignoreLowRelevance Boolean            @default(true)
+  minAiScore         Float              @default(6)
+  lastRunAt          DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  runs               AutoPostRun[]
+
+  @@index([enabled])
+  @@index([wordpressSiteId])
+  @@index([defaultCategoryId])
+}
+
+model AutoPostRun {
+  id                  String              @id @default(cuid())
+  configId            String
+  config              AutoPostConfig      @relation(fields: [configId], references: [id], onDelete: Cascade)
+  workspaceId         String
+  workspace           Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  runDate             String
+  slotTime            String
+  triggerType         AutoPostTriggerType @default(CRON)
+  status              AutoPostRunStatus   @default(RUNNING)
+  collectedCount      Int                 @default(0)
+  generatedCount      Int                 @default(0)
+  publishedCount      Int                 @default(0)
+  skippedCount        Int                 @default(0)
+  failedCount         Int                 @default(0)
+  publishedArticleIds String[]            @default([])
+  errorSummary        String?             @db.Text
+  startedAt           DateTime            @default(now())
+  finishedAt          DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@unique([configId, runDate, slotTime])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@index([configId, createdAt(sort: Desc)])
+  @@index([status])
 }

@@ -115,20 +115,32 @@ export async function PATCH(
 
     // If features array is provided, sync planFeatures
     if (Array.isArray(features)) {
+      const dbFeatures = await prisma.feature.findMany({
+        where: { id: { in: features.map((f: { featureId: string }) => f.featureId).filter(Boolean) } },
+        select: { id: true, key: true },
+      });
+      const keyById = new Map(dbFeatures.map((f) => [f.id, f.key]));
+
       // Remove existing features for this plan
       await prisma.planFeature.deleteMany({
         where: { planId: id },
       });
 
-      // Insert new feature links
+      // Insert new feature links with server-side clamping for auto-post quantities (1..5)
       for (const f of features) {
         if (f.featureId) {
+          const key = keyById.get(f.featureId);
+          let limit = typeof f.limit === "number" ? f.limit : null;
+          if (key === "auto_post_max_schedules_per_day" || key === "auto_post_max_posts_per_run") {
+            const raw = typeof f.limit === "number" && Number.isFinite(f.limit) ? Math.floor(f.limit) : 1;
+            limit = Math.min(5, Math.max(1, raw));
+          }
           await prisma.planFeature.create({
             data: {
               planId: id,
               featureId: f.featureId,
               enabled: f.enabled !== undefined ? Boolean(f.enabled) : true,
-              limit: typeof f.limit === "number" ? f.limit : null,
+              limit,
             },
           });
         }

@@ -82,6 +82,34 @@ export const SEED_FEATURES = [
     valueType: "BOOLEAN" as const,
     active: true,
   },
+  {
+    key: "scheduled_publishing",
+    name: "Agendamento de Postagens",
+    description: "Permite agendar data e hora futuras para publicação automática de matérias revisadas no WordPress.",
+    valueType: "BOOLEAN" as const,
+    active: true,
+  },
+  {
+    key: "auto_post_enabled",
+    name: "Autopostagem Automática RSS",
+    description: "Habilita leitura automática de feeds RSS, geração com IA e publicação programada em horários diários.",
+    valueType: "BOOLEAN" as const,
+    active: true,
+  },
+  {
+    key: "auto_post_max_schedules_per_day",
+    name: "Horários de Autopostagem / Dia",
+    description: "Quantidade máxima de horários diários de autopostagem permitidos no plano (1 a 5).",
+    valueType: "QUANTITY" as const,
+    active: true,
+  },
+  {
+    key: "auto_post_max_posts_per_run",
+    name: "Posts por Autopostagem",
+    description: "Quantidade máxima de posts gerados e publicados em cada horário de autopostagem (1 a 5).",
+    valueType: "QUANTITY" as const,
+    active: true,
+  },
 ];
 
 export class BillingService {

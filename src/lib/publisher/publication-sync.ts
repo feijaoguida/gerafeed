@@ -1,9 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { CanonicalDocument, CanonicalDocumentService } from "@/lib/affiliate/canonical-document";
-import { editorHtmlToDocument } from "@/lib/affiliate/editor-document";
+import { CanonicalDocument } from "@/lib/affiliate/canonical-document";
 import { WordPressAffiliateRenderer } from "./wordpress-renderer";
-import { PublisherFactory } from "./factory";
 
 export class PublicationSyncService {
   /**
@@ -21,8 +19,10 @@ export class PublicationSyncService {
     workspaceId: string;
     renderedHtml: string;
     wordpressPostId?: number | null;
+    wordpressPostUrl?: string | null;
     wordpressSiteId?: string | null;
     categoryId?: string | null;
+    publishOrigin?: "MANUAL" | "SCHEDULED" | "AUTO_POST";
   }) {
     const hash = this.computeContentHash(params.renderedHtml);
 
@@ -33,9 +33,14 @@ export class PublicationSyncService {
         renderedContentHash: hash,
         needsRepublish: false,
         lastPublishedAt: new Date(),
+        scheduledAt: null,
+        publishingLockAt: null,
+        scheduleLastError: null,
         wordpressPostId: params.wordpressPostId !== undefined ? params.wordpressPostId : undefined,
+        wordpressPostUrl: params.wordpressPostUrl !== undefined ? params.wordpressPostUrl : undefined,
         wordpressSiteId: params.wordpressSiteId !== undefined ? params.wordpressSiteId : undefined,
         categoryId: params.categoryId !== undefined ? params.categoryId : undefined,
+        publishOrigin: params.publishOrigin !== undefined ? params.publishOrigin : undefined,
       },
     });
   }
@@ -130,71 +135,37 @@ export class PublicationSyncService {
   }
 
   /**
-   * Republishes a previously published article with newly resolved offers and updated content.
+   * Republishes a previously published article with full WordPress sync
+   * (title, content, affiliate offers, inline images, featured image, category, tags, Yoast SEO).
    */
   static async republishArticle(
     workspaceId: string,
-    articleId: string
-  ): Promise<{ success: boolean; postId?: number | string; postUrl?: string; error?: string }> {
+    articleId: string,
+    options?: { forceNewPost?: boolean }
+  ): Promise<{ success: boolean; updated?: boolean; postId?: number | string; postUrl?: string; error?: string }> {
     const article = await prisma.article.findFirst({
       where: { id: articleId, workspaceId },
-      include: { wordpressSite: true },
+      select: { id: true, status: true, wordpressPostId: true },
     });
 
     if (!article) {
       throw new Error("Artigo não encontrado no workspace.");
     }
 
-    if (article.status !== "PUBLISHED" || !article.wordpressPostId) {
+    if (article.status !== "PUBLISHED" || (!article.wordpressPostId && !options?.forceNewPost)) {
       throw new Error("O artigo precisa ter sido publicado previamente no WordPress para ser republicado.");
     }
 
-    let canonicalDoc: CanonicalDocument | null = null;
-    if (article.canonicalContent) {
-      canonicalDoc = CanonicalDocumentService.validateDocument(article.canonicalContent);
-    } else if (article.content && article.content.includes("<!-- gerafeed-block:")) {
-      canonicalDoc = editorHtmlToDocument(article.content);
-    } else if (article.content) {
-      canonicalDoc = CanonicalDocumentService.convertLegacyHtmlToCanonical(article.content);
-    }
-
-    if (!canonicalDoc) {
-      throw new Error("Artigo sem documento canônico estruturado para republicação.");
-    }
-
-    // 1. Re-render fresh HTML with latest catalog offers
-    const freshHtml = await WordPressAffiliateRenderer.renderToHtml(
-      workspaceId,
-      canonicalDoc,
-      { articleId }
-    );
-
-    // 2. Resolve WordPress adapter and push update
-    const adapter = await PublisherFactory.forWorkspace(workspaceId, article.wordpressSiteId || undefined);
-    const publishResult = await adapter.update(article.wordpressPostId, {
-      title: article.title || undefined,
-      content: freshHtml,
-    });
-
-    if (!publishResult.success) {
-      return { success: false, error: publishResult.errorMessage || "Falha na republicação no WordPress." };
-    }
-
-    // 3. Update publication record & hash
-    const newHash = this.computeContentHash(freshHtml);
-    await prisma.article.update({
-      where: { id: articleId },
-      data: {
-        renderedContentHash: newHash,
-        needsRepublish: false,
-        lastPublishedAt: new Date(),
-      },
+    const { publishArticleToWordPress } = await import("@/lib/wordpress");
+    const result = await publishArticleToWordPress(articleId, workspaceId, {
+      forceNewPost: options?.forceNewPost,
     });
 
     return {
-      success: true,
-      postId: publishResult.postId,
-      postUrl: publishResult.postUrl,
+      success: result.success,
+      updated: result.updated,
+      postId: result.wordpressPostId ?? undefined,
+      postUrl: result.wordpressPostUrl ?? undefined,
     };
   }
 }

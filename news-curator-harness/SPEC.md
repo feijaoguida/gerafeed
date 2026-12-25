@@ -3813,3 +3813,31 @@ Toda especificação (`SPEC.md`), plano de implementação (`PLAN-*.md`) e arqui
    - `npx prisma migrate status` confirmando todas as migrations aplicadas sem pendências ou falhas;
    - `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` retornando `0` (`No difference detected.`);
    - `npx prisma generate` executado sem erros.
+
+
+---
+
+# Phase 44. Autopostagem RSS, Agendamento Manual, Atualização de Matérias Publicadas e Acesso Facilitado às Postagens
+
+## 1. Objetivo
+1. **Autopostagem Automática RSS por Plano**: permitir habilitar autopostagem em cada plano (`auto_post_enabled`) com configuração de até **5 horários/dia** (`auto_post_max_schedules_per_day`) e até **5 posts por horário** (`auto_post_max_posts_per_run`, total até 25/dia), respeitando os limites diários/mensais de artigos.
+2. **Agendamento Manual de Postagens**: permitir agendar data e hora de publicação após a curadoria humana (`status = SCHEDULED`, `scheduledAt`), controlado pela feature `scheduled_publishing`, com disparo confiável pelo GeraFeed (evitando *Missed Schedule* do WordPress).
+3. **Atualização de Matéria Já Publicada**: atualizar posts já publicados no WordPress via `POST /wp-json/wp/v2/posts/{wordpressPostId}` com sincronização completa (título, HTML, resumo, categoria, tags, capa e Yoast SEO) sem duplicar posts.
+4. **Acesso Facilitado às Postagens**: atalhos diretos na Sidebar (Minhas Postagens, Agendadas com contador, Publicadas, Autopostagem), Central de Postagens com abas/busca/origem/ações rápidas e Dashboard com cards clicáveis.
+5. **Disparo Serverless via Cloudflare Workers Cron Trigger**: endpoint `/api/cron/automation` protegido por `CRON_SECRET` (Fail-Closed + `timingSafeEqual`) acionado a cada 5 minutos por um Worker ultraleve em `cloudflare/cron-worker/`.
+
+## 2. Plano de Tasks da Phase 44
+Sequência detalhada em `news-curator-harness/PLAN-phase44-autopost-scheduling-and-post-updates.md` e `news-curator-harness/tasks/318-*.md` a `324-*.md`:
+- [x] **Task 318**: Schema Prisma, migration versionada idempotente e features de plano (Backoffice, Landing e Upgrade).
+- [x] **Task 319**: Atualização completa de matéria já publicada no WordPress (`wordpressPostId` + `wordpressPostUrl`).
+- [x] **Task 320**: Agendamento manual de postagens (`ScheduledPublishingService`, APIs e UI).
+- [x] **Task 321**: Motor de Autopostagem RSS (`AutoPostService`, APIs e página `/publishing/auto-post`).
+- [x] **Task 322**: Endpoint `/api/cron/automation` Fail-Closed e Cloudflare Worker (`cloudflare/cron-worker/`).
+- [x] **Task 323**: Central de Postagens (`/articles`), Sidebar, Dashboard e `/publishing`.
+- [x] **Task 324**: Suíte E2E, auditoria de segurança, `tsc`, `lint`, `build` e atualização do harness.
+
+---
+
+## Atualização Técnica — Unicidade Multi-Tenant de `Article.originalUrl` e Deduplicação RSS (2026-12-17)
+- **Constraint composta por workspace**: `Article.originalUrl` deixa de possuir `@unique` global (`Article_originalUrl_key`) e passa a utilizar `@@unique([workspaceId, originalUrl])` (`Article_workspaceId_originalUrl_key`, migration `20261217123000_article_unique_original_url_per_workspace`), permitindo que diferentes workspaces coletem a mesma URL sem colisão e preservando múltiplos registros com `originalUrl = NULL` por workspace.
+- **Resiliência na coleta RSS (`src/lib/rss.ts` e `src/lib/automation/auto-post-service.ts`)**: `processRssSources` mantém controle de URLs já processadas entre múltiplas fontes na mesma execução (`processedUrlsInRun`) e tanto `processRssSources` quanto `AutoPostService` tratam violações concorrentes `P2002` ao criar `Article` sem abortar o lote com erro 500.

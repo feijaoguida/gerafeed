@@ -12,9 +12,13 @@ import {
   Info,
   Layers,
   Sparkles,
+  Calendar,
+  ExternalLink,
+  RefreshCw,
 } from "lucide-react";
 import { CanonicalDocument } from "@/lib/affiliate/canonical-document";
 import { AffiliateBlockManager } from "@/components/affiliate/affiliate-block-manager";
+import { ScheduleArticleModal } from "@/components/publishing/schedule-article-modal";
 import { documentToEditorHtml, editorHtmlToDocument } from "@/lib/affiliate/editor-document";
 import { sanitizeHtml } from "@/lib/security/sanitize-html";
 
@@ -60,8 +64,11 @@ export interface AffiliateArticleEditorProps {
   initialSummary: string;
   initialContent: string;
   initialCommercialType: string;
-  initialStatus: "PENDING" | "PUBLISHED" | "REJECTED";
+  initialStatus: "PENDING" | "SCHEDULED" | "PUBLISHED" | "REJECTED";
   initialNeedsRepublish?: boolean;
+  initialScheduledAt?: string | null;
+  initialWordpressPostUrl?: string | null;
+  canSchedule?: boolean;
   initialSeoFocusKeyword?: string;
   initialSeoTitle?: string;
   initialSeoDescription?: string;
@@ -82,6 +89,9 @@ export function AffiliateArticleEditor({
   initialCommercialType,
   initialStatus,
   initialNeedsRepublish = false,
+  initialScheduledAt = null,
+  initialWordpressPostUrl = null,
+  canSchedule = false,
   initialSeoFocusKeyword = "",
   initialSeoTitle = "",
   initialSeoDescription = "",
@@ -117,6 +127,10 @@ export function AffiliateArticleEditor({
   const [activeTab, setActiveTab] = useState<"editor" | "products" | "canonical_preview" | "seo">("editor");
 
   const [needsRepublish, setNeedsRepublish] = useState(initialNeedsRepublish);
+  const [scheduledAt, setScheduledAt] = useState<string | null>(initialScheduledAt);
+  const [wordpressPostUrl, setWordpressPostUrl] = useState<string | null>(initialWordpressPostUrl);
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [isScheduling, setIsScheduling] = useState(false);
   const [isRepublishing, setIsRepublishing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -172,9 +186,10 @@ export function AffiliateArticleEditor({
       }
 
       setNeedsRepublish(false);
+      if (data.postUrl) setWordpressPostUrl(data.postUrl);
       setMessage({
         type: "success",
-        text: "Artigo republicado com sucesso no WordPress com as ofertas mais recentes sincronizadas!",
+        text: "Artigo atualizado com sucesso no WordPress com as ofertas e edições sincronizadas!",
       });
       if (onSaveSuccess) onSaveSuccess();
     } catch (err: unknown) {
@@ -182,6 +197,31 @@ export function AffiliateArticleEditor({
       setMessage({ type: "error", text: errorMsg });
     } finally {
       setIsRepublishing(false);
+    }
+  };
+
+  const handleConfirmSchedule = async (scheduledAtIso: string) => {
+    setIsScheduling(true);
+    setMessage(null);
+    await handleSave();
+    try {
+      const res = await fetch(`/api/articles/${articleId}/schedule`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scheduledAt: scheduledAtIso,
+          timezone: "America/Sao_Paulo",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erro ao agendar artigo.");
+      setStatus("SCHEDULED");
+      setScheduledAt(data.article?.scheduledAt || scheduledAtIso);
+      setIsScheduleModalOpen(false);
+      setMessage({ type: "success", text: "Artigo comercial agendado com sucesso!" });
+      onSaveSuccess?.();
+    } finally {
+      setIsScheduling(false);
     }
   };
 
@@ -391,15 +431,31 @@ export function AffiliateArticleEditor({
         </div>
 
         {/* Action Buttons with Human Approval */}
-        <div className="flex items-center gap-3">
-          {status === "PUBLISHED" && needsRepublish && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {status === "PUBLISHED" && wordpressPostUrl && (
+            <a
+              href={wordpressPostUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border hover:bg-muted transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-primary" />
+              Abrir no WordPress
+            </a>
+          )}
+
+          {status === "PUBLISHED" && (
             <button
               onClick={handleRepublish}
               disabled={isRepublishing || isSaving}
               className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg shadow transition-colors"
             >
-              <Sparkles className="w-4 h-4" />
-              {isRepublishing ? "Republicando..." : "Sincronizar no WordPress"}
+              <RefreshCw className="w-4 h-4" />
+              {isRepublishing
+                ? "Atualizando..."
+                : needsRepublish
+                ? "Sincronizar Alterações no WordPress"
+                : "Atualizar no WordPress"}
             </button>
           )}
 
@@ -411,6 +467,18 @@ export function AffiliateArticleEditor({
             <Save className="w-4 h-4" />
             {isSaving ? "Salvando..." : "Salvar Rascunho"}
           </button>
+
+          {status !== "PUBLISHED" && (
+            <button
+              type="button"
+              onClick={() => setIsScheduleModalOpen(true)}
+              disabled={isSaving || isRepublishing || isScheduling}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-lg border border-primary/40 text-primary hover:bg-primary/5 transition-colors"
+            >
+              <Calendar className="w-4 h-4" />
+              {status === "SCHEDULED" ? "Reagendar" : "Agendar"}
+            </button>
+          )}
 
           {status !== "PUBLISHED" && (
             <button
@@ -852,6 +920,16 @@ export function AffiliateArticleEditor({
           </div>
         </div>
       )}
+
+      <ScheduleArticleModal
+        isOpen={isScheduleModalOpen}
+        onClose={() => setIsScheduleModalOpen(false)}
+        onConfirm={handleConfirmSchedule}
+        initialScheduledAt={scheduledAt}
+        isSubmitting={isScheduling}
+        canSchedule={canSchedule}
+        articleTitle={title}
+      />
     </div>
   );
 }

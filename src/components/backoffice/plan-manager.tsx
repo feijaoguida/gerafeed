@@ -68,6 +68,18 @@ interface PlanManagerProps {
   initialFeatures: Feature[];
 }
 
+const AUTOMATION_FEATURE_KEYS = new Set([
+  "auto_post_enabled",
+  "auto_post_max_schedules_per_day",
+  "auto_post_max_posts_per_run",
+  "scheduled_publishing",
+]);
+
+function clampAutoPostLimit(val: number | null | undefined, fallback = 1): number {
+  const num = typeof val === "number" && Number.isFinite(val) ? Math.floor(val) : fallback;
+  return Math.min(5, Math.max(1, num));
+}
+
 export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps) {
   const [plans, setPlans] = useState<Plan[]>(initialPlans);
   const [features] = useState<Feature[]>(initialFeatures);
@@ -114,7 +126,13 @@ export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps)
 
     const initialMap: Record<string, { enabled: boolean; limit?: number | null }> = {};
     for (const f of features) {
-      initialMap[f.id] = { enabled: true, limit: f.valueType === "QUANTITY" ? 10 : null };
+      if (f.key === "auto_post_enabled" || f.key === "scheduled_publishing") {
+        initialMap[f.id] = { enabled: false, limit: null };
+      } else if (f.key === "auto_post_max_schedules_per_day" || f.key === "auto_post_max_posts_per_run") {
+        initialMap[f.id] = { enabled: false, limit: 1 };
+      } else {
+        initialMap[f.id] = { enabled: true, limit: f.valueType === "QUANTITY" ? 10 : null };
+      }
     }
     setSelectedFeatures(initialMap);
     setIsAiLimited(false);
@@ -140,9 +158,15 @@ export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps)
     const map: Record<string, { enabled: boolean; limit?: number | null }> = {};
     for (const f of features) {
       const existing = plan.planFeatures?.find((pf) => pf.featureId === f.id);
+      const defaultQty =
+        f.key === "auto_post_max_schedules_per_day" || f.key === "auto_post_max_posts_per_run"
+          ? 1
+          : 10;
       map[f.id] = {
         enabled: existing ? existing.enabled : false,
-        limit: existing?.limit !== undefined ? existing.limit : (f.valueType === "QUANTITY" ? 10 : null),
+        limit: existing?.limit !== undefined && existing?.limit !== null
+          ? existing.limit
+          : (f.valueType === "QUANTITY" ? defaultQty : null),
       };
     }
     setSelectedFeatures(map);
@@ -175,6 +199,58 @@ export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps)
       if (advancedProviders) next[advancedProviders.id] = { enabled: !limitActive, limit: null };
       return next;
     });
+  };
+
+  const autoPostEnabledFeature = features.find((f) => f.key === "auto_post_enabled");
+  const autoPostSchedulesFeature = features.find((f) => f.key === "auto_post_max_schedules_per_day");
+  const autoPostPostsFeature = features.find((f) => f.key === "auto_post_max_posts_per_run");
+  const scheduledPublishingFeature = features.find((f) => f.key === "scheduled_publishing");
+
+  const isAutoPostEnabled = Boolean(
+    autoPostEnabledFeature && selectedFeatures[autoPostEnabledFeature.id]?.enabled
+  );
+  const autoPostSchedulesLimit = autoPostSchedulesFeature
+    ? clampAutoPostLimit(selectedFeatures[autoPostSchedulesFeature.id]?.limit, 1)
+    : 1;
+  const autoPostPostsLimit = autoPostPostsFeature
+    ? clampAutoPostLimit(selectedFeatures[autoPostPostsFeature.id]?.limit, 1)
+    : 1;
+  const isScheduledPublishingEnabled = Boolean(
+    scheduledPublishingFeature && selectedFeatures[scheduledPublishingFeature.id]?.enabled
+  );
+
+  const handleAutoPostMasterToggle = (enabled: boolean) => {
+    setSelectedFeatures((prev) => {
+      const next = { ...prev };
+      if (autoPostEnabledFeature) {
+        next[autoPostEnabledFeature.id] = { enabled, limit: null };
+      }
+      if (autoPostSchedulesFeature) {
+        next[autoPostSchedulesFeature.id] = {
+          enabled,
+          limit: clampAutoPostLimit(prev[autoPostSchedulesFeature.id]?.limit, 1),
+        };
+      }
+      if (autoPostPostsFeature) {
+        next[autoPostPostsFeature.id] = {
+          enabled,
+          limit: clampAutoPostLimit(prev[autoPostPostsFeature.id]?.limit, 1),
+        };
+      }
+      return next;
+    });
+  };
+
+  const handleAutoPostQuantityChange = (featureId: string, rawVal: string) => {
+    const parsed = parseInt(rawVal, 10);
+    const clamped = Number.isNaN(parsed) ? 1 : Math.min(5, Math.max(1, parsed));
+    setSelectedFeatures((prev) => ({
+      ...prev,
+      [featureId]: {
+        enabled: true,
+        limit: clamped,
+      },
+    }));
   };
 
   const handleFeatureToggle = (featureId: string, enabled: boolean) => {
@@ -568,11 +644,105 @@ export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps)
                 </label>
               </div>
 
+              {/* Automação: Autopostagem & Agendamento */}
+              {(autoPostEnabledFeature || scheduledPublishingFeature) && (
+                <div className="pt-3 border-t border-border space-y-3">
+                  <p className="text-xs font-bold text-foreground">Automação, Autopostagem & Agendamento:</p>
+
+                  {scheduledPublishingFeature && (
+                    <label className="flex items-center justify-between p-2.5 rounded-lg bg-surface-muted/50 border border-border text-xs cursor-pointer">
+                      <span className="flex items-center gap-2 font-medium text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={isScheduledPublishingEnabled}
+                          onChange={(e) => handleFeatureToggle(scheduledPublishingFeature.id, e.target.checked)}
+                          className="accent-primary h-3.5 w-3.5 rounded"
+                        />
+                        <span>Agendamento Manual de Postagens</span>
+                      </span>
+                      <Badge variant={isScheduledPublishingEnabled ? "success" : "secondary"} size="sm">
+                        {isScheduledPublishingEnabled ? "Ativo" : "Inativo"}
+                      </Badge>
+                    </label>
+                  )}
+
+                  {autoPostEnabledFeature && (
+                    <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 space-y-3">
+                      <label className="flex items-center justify-between cursor-pointer text-xs">
+                        <span className="flex items-center gap-2 font-semibold text-foreground">
+                          <input
+                            type="checkbox"
+                            checked={isAutoPostEnabled}
+                            onChange={(e) => handleAutoPostMasterToggle(e.target.checked)}
+                            className="accent-primary h-4 w-4 rounded"
+                          />
+                          <span>Habilitar Autopostagem Automática RSS</span>
+                        </span>
+                        <Badge variant={isAutoPostEnabled ? "success" : "secondary"} size="sm">
+                          {isAutoPostEnabled ? "Sim" : "Não"}
+                        </Badge>
+                      </label>
+
+                      {isAutoPostEnabled && (
+                        <div className="space-y-2.5 pt-2 border-t border-primary/15">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {autoPostSchedulesFeature && (
+                              <FormField label="Horários por Dia (1 a 5)">
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  max={5}
+                                  value={autoPostSchedulesLimit}
+                                  onChange={(e) =>
+                                    handleAutoPostQuantityChange(autoPostSchedulesFeature.id, e.target.value)
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                              </FormField>
+                            )}
+                            {autoPostPostsFeature && (
+                              <FormField label="Posts por Autopostagem (1 a 5)">
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  max={5}
+                                  value={autoPostPostsLimit}
+                                  onChange={(e) =>
+                                    handleAutoPostQuantityChange(autoPostPostsFeature.id, e.target.value)
+                                  }
+                                  className="h-8 text-xs"
+                                />
+                              </FormField>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span>
+                              Capacidade configurada:{" "}
+                              <strong className="text-foreground">
+                                até {autoPostSchedulesLimit * autoPostPostsLimit} autopostagens/dia
+                              </strong>{" "}
+                              ({autoPostSchedulesLimit} horários × {autoPostPostsLimit} posts)
+                            </span>
+                          </div>
+                          {maxDailyArticles > 0 && autoPostSchedulesLimit * autoPostPostsLimit > maxDailyArticles && (
+                            <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                              Aviso: o teto de autopostagem ({autoPostSchedulesLimit * autoPostPostsLimit}/dia) excede o limite diário de artigos do plano ({maxDailyArticles}/dia). A cota diária do plano sempre prevalecerá.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Features Toggle List */}
               <div className="pt-3 border-t border-border space-y-2">
-                <p className="text-xs font-bold text-foreground">Features do Sistema:</p>
+                <p className="text-xs font-bold text-foreground">Outras Features do Sistema:</p>
                 <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
-                  {features.map((f) => {
+                  {features
+                    .filter((f) => !AUTOMATION_FEATURE_KEYS.has(f.key))
+                    .map((f) => {
                     const featData = selectedFeatures[f.id] || { enabled: false, limit: null };
                     return (
                       <div

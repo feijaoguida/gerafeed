@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionWorkspaceId } from "@/lib/workspace";
 import { ArticlePersistenceService } from "@/lib/affiliate/article-persistence-service";
 import { AffiliateContentError } from "@/lib/affiliate/block-contract";
+import { BillingService, AUTOMATION_FEATURES } from "@/lib/billing";
 
 export async function GET(
   _request: Request,
@@ -40,7 +41,12 @@ export async function GET(
       return NextResponse.json({ error: "Notícia não encontrada" }, { status: 404 });
     }
 
-    return NextResponse.json(article);
+    const canSchedule = await BillingService.hasFeature(
+      workspaceId,
+      AUTOMATION_FEATURES.SCHEDULED_PUBLISHING
+    ).catch(() => false);
+
+    return NextResponse.json({ ...article, canSchedule });
   } catch (error) {
     console.error("GET /api/articles/[id] error:", error);
     return NextResponse.json({ error: "Erro ao buscar detalhes da notícia" }, { status: 500 });
