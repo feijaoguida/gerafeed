@@ -10,9 +10,11 @@ import {
 
 export const maxDuration = 300;
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const workspaceId = await getSessionWorkspaceId();
+    const body = (await request.json().catch(() => ({}))) as { configId?: unknown };
+    const configId = typeof body?.configId === "string" && body.configId.trim() ? body.configId.trim() : null;
 
     const rate = checkRateLimit(`auto-post-run-now:${workspaceId}`, {
       maxRequests: 3,
@@ -28,8 +30,9 @@ export async function POST() {
       );
     }
 
-    const config = await prisma.autoPostConfig.findUnique({
-      where: { workspaceId },
+    const config = await prisma.autoPostConfig.findFirst({
+      where: configId ? { id: configId, workspaceId } : { workspaceId },
+      orderBy: [{ enabled: "desc" }, { createdAt: "asc" }],
     });
 
     if (!config) {

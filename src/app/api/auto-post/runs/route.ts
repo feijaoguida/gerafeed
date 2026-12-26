@@ -9,6 +9,11 @@ export async function GET() {
       where: { workspaceId },
       orderBy: { createdAt: "desc" },
       take: 25,
+      include: {
+        config: {
+          select: { id: true, name: true },
+        },
+      },
     });
     return NextResponse.json({ runs });
   } catch (error) {

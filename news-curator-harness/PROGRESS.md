@@ -1280,3 +1280,11 @@ Publicação de Artigos de Afiliados no WordPress e Seleção de Categoria/Site 
 - Validação DB (`npx tsx -e`): PASS (`DB_VALIDATION_PASS: cross-workspace duplicate allowed, same-workspace P2002 enforced, multiple nulls allowed`).
 - `npx tsc --noEmit`: PASS (0 erros).
 - `npm run lint`: PASS (0 erros, 5 warnings preexistentes).
+
+### Evolução Phase 44 — Múltiplas Rotinas de Autopostagem por Workspace + Alerta de Pausada (2026-12-26)
+- `prisma/schema.prisma`: `AutoPostConfig` alterado para N:1 por `Workspace` (removido `@unique` em `workspaceId`, adicionado campo `name @default("Autopostagem Padrão")` e índices `[workspaceId]`, `[workspaceId, enabled]`).
+- Migration versionada idempotente criada (pendente de aplicação manual pelo usuário): `prisma/migrations/20261226204000_phase44_multi_autopost_configs/migration.sql`.
+- `src/lib/automation/auto-post-service.ts`: `getWorkspaceAutoPostState` retorna `configs` e `config` (retrocompatível), `saveConfig` cria/atualiza e valida limites globais do plano somando todas as rotinas ativas, novo `deleteConfig`.
+- APIs: `POST` em `/api/auto-post/config`, novo `PUT / DELETE /api/auto-post/config/[id]`, `POST /api/auto-post/run-now` aceitando `{ configId }`, `GET /api/auto-post/runs` incluindo `config.name`, e `/api/dashboard/stats` agregando todas as rotinas ativas.
+- UI `src/components/publishing/auto-post-manager.tsx`: lista de automações salvas, botão **+ Nova Automação**, campo **Nome da Automação**, alerta em destaque quando **Pausada**, confirmação inline de exclusão e coluna **Automação** no histórico.
+- Evidências: `npx prisma generate` PASS; `npx tsc --noEmit` PASS; `npm run lint` PASS (0 erros); `npm run build` PASS (117/117 páginas). *(Nenhum comando executado contra o banco de produção em `.env`.)*

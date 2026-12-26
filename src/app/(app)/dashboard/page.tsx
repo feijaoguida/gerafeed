@@ -47,8 +47,10 @@ interface DashboardStatsData {
   wordpressSitesCount: number;
   autoPost?: {
     enabled: boolean;
+    activeConfigsCount?: number;
     schedulesCount: number;
     postsPerRun: number;
+    dailyCapacity?: number;
   };
   planUsage: {
     planName: string;
@@ -214,7 +216,7 @@ export default function DashboardPage() {
           description={`${stats?.scheduledCount ?? 0} agendada(s) na fila`}
           trend={
             stats?.autoPost?.enabled
-              ? `Autopostagem ativa (${stats.autoPost.schedulesCount}×${stats.autoPost.postsPerRun}/dia)`
+              ? `Autopostagem ativa (${stats.autoPost.activeConfigsCount ?? 1} rotina(s) · até ${stats.autoPost.dailyCapacity ?? stats.autoPost.schedulesCount * stats.autoPost.postsPerRun}/dia)`
               : "No ar via REST API"
           }
           trendDirection="up"

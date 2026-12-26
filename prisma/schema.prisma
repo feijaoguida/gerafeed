@@ -107,7 +107,7 @@ model Workspace {
   systemErrorLogs            SystemErrorLog[]
   couponRedemptions          CouponRedemption[]
   planHistories              PlanHistory[]
-  autoPostConfig             AutoPostConfig?
+  autoPostConfigs            AutoPostConfig[]
   autoPostRuns               AutoPostRun[]
 }
 
@@ -1014,8 +1014,9 @@ model SiteRegistrationHistory {
 
 model AutoPostConfig {
   id                 String             @id @default(cuid())
-  workspaceId        String             @unique
+  workspaceId        String
   workspace          Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name               String             @default("Autopostagem Padrão")
   enabled            Boolean            @default(false)
   schedules          String[]           @default([])
   postsPerRun        Int                @default(1)
@@ -1033,6 +1034,8 @@ model AutoPostConfig {
   updatedAt          DateTime           @updatedAt
   runs               AutoPostRun[]
 
+  @@index([workspaceId])
+  @@index([workspaceId, enabled])
   @@index([enabled])
   @@index([wordpressSiteId])
   @@index([defaultCategoryId])

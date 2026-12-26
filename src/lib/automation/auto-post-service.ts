@@ -35,6 +35,8 @@ export interface AutoPostPlanCapabilities {
 }
 
 export interface SaveAutoPostConfigInput {
+  id?: string | null;
+  name?: string;
   enabled: boolean;
   schedules: string[];
   postsPerRun: number;
@@ -151,13 +153,14 @@ export class AutoPostService {
   }
 
   /**
-   * Loads AutoPostConfig along with workspace options (sites, categories, active sources) and plan capabilities.
+   * Loads AutoPostConfigs along with workspace options (sites, categories, active sources) and plan capabilities.
    */
   static async getWorkspaceAutoPostState(workspaceId: string) {
-    const [capabilities, config, sites, categories, sources, recentRuns] = await Promise.all([
+    const [capabilities, configs, sites, categories, sources, recentRuns] = await Promise.all([
       this.getPlanCapabilities(workspaceId),
-      prisma.autoPostConfig.findUnique({
+      prisma.autoPostConfig.findMany({
         where: { workspaceId },
+        orderBy: { createdAt: "asc" },
       }),
       prisma.wordPressSite.findMany({
         where: { workspaceId, active: true },
@@ -177,13 +180,19 @@ export class AutoPostService {
       prisma.autoPostRun.findMany({
         where: { workspaceId },
         orderBy: { createdAt: "desc" },
-        take: 15,
+        take: 25,
+        include: {
+          config: {
+            select: { id: true, name: true },
+          },
+        },
       }),
     ]);
 
     return {
       capabilities,
-      config,
+      configs,
+      config: configs[0] ?? null,
       sites,
       categories,
       sources,
@@ -192,7 +201,8 @@ export class AutoPostService {
   }
 
   /**
-   * Validates and persists AutoPostConfig with strict server-side plan limit enforcement.
+   * Validates and persists (create or update) an AutoPostConfig with strict server-side plan limit enforcement.
+   * When enabled === true, enforces workspace-wide totals across all active configurations.
    */
   static async saveConfig(workspaceId: string, input: SaveAutoPostConfigInput) {
     const capabilities = await this.getPlanCapabilities(workspaceId);
@@ -204,6 +214,22 @@ export class AutoPostService {
         "AUTO_POST_NOT_ALLOWED"
       );
     }
+
+    const existingId = typeof input.id === "string" && input.id.trim() ? input.id.trim() : null;
+    if (existingId) {
+      const existing = await prisma.autoPostConfig.findFirst({
+        where: { id: existingId, workspaceId },
+        select: { id: true },
+      });
+      if (!existing) {
+        throw new AutoPostError("Configuração de autopostagem não encontrada neste workspace.", 404);
+      }
+    }
+
+    const name =
+      typeof input.name === "string" && input.name.trim()
+        ? input.name.trim().slice(0, 80)
+        : "Autopostagem Padrão";
 
     const enabled = Boolean(input.enabled);
     const rawSchedules = Array.isArray(input.schedules) ? input.schedules : [];
@@ -246,6 +272,39 @@ export class AutoPostService {
         403,
         "AUTO_POST_POSTS_LIMIT_EXCEEDED"
       );
+    }
+
+    // Enforce workspace-wide plan limits across all active configs when enabling
+    if (enabled) {
+      const otherActiveConfigs = await prisma.autoPostConfig.findMany({
+        where: {
+          workspaceId,
+          enabled: true,
+          ...(existingId ? { id: { not: existingId } } : {}),
+        },
+        select: { schedules: true, postsPerRun: true },
+      });
+
+      const usedSchedules = otherActiveConfigs.reduce((acc, c) => acc + c.schedules.length, 0);
+      if (usedSchedules + schedules.length > capabilities.maxSchedulesPerDay) {
+        throw new AutoPostError(
+          `Seu plano (${capabilities.planName}) permite até ${capabilities.maxSchedulesPerDay} horário(s) ativo(s) no total. Você já possui ${usedSchedules} horário(s) em outras automações ativas.`,
+          403,
+          "AUTO_POST_SCHEDULES_LIMIT_EXCEEDED"
+        );
+      }
+
+      const usedDailyPosts = otherActiveConfigs.reduce(
+        (acc, c) => acc + c.schedules.length * c.postsPerRun,
+        0
+      );
+      if (usedDailyPosts + schedules.length * postsPerRun > capabilities.maxTotalPerDay) {
+        throw new AutoPostError(
+          `Seu plano (${capabilities.planName}) permite até ${capabilities.maxTotalPerDay} autopostagem(ns)/dia no total. As outras automações ativas já somam ${usedDailyPosts}/dia.`,
+          403,
+          "AUTO_POST_POSTS_LIMIT_EXCEEDED"
+        );
+      }
     }
 
     let wordpressSiteId = input.wordpressSiteId || null;
@@ -309,40 +368,57 @@ export class AutoPostService {
         ? input.minAiScore
         : 6;
 
-    const config = await prisma.autoPostConfig.upsert({
-      where: { workspaceId },
-      create: {
-        workspaceId,
-        enabled,
-        schedules,
-        postsPerRun,
-        timezone,
-        wordpressSiteId,
-        defaultCategoryId,
-        sourceIds,
-        publishStatus,
-        ignoreLowRelevance,
-        minAiScore,
-      },
-      update: {
-        enabled,
-        schedules,
-        postsPerRun,
-        timezone,
-        wordpressSiteId,
-        defaultCategoryId,
-        sourceIds,
-        publishStatus,
-        ignoreLowRelevance,
-        minAiScore,
-      },
-    });
+    const data = {
+      name,
+      enabled,
+      schedules,
+      postsPerRun,
+      timezone,
+      wordpressSiteId,
+      defaultCategoryId,
+      sourceIds,
+      publishStatus,
+      ignoreLowRelevance,
+      minAiScore,
+    };
+
+    const config = existingId
+      ? await prisma.autoPostConfig.update({
+          where: { id: existingId },
+          data,
+        })
+      : await prisma.autoPostConfig.create({
+          data: {
+            workspaceId,
+            ...data,
+          },
+        });
 
     return {
       success: true,
       config,
       capabilities,
     };
+  }
+
+  /**
+   * Deletes an AutoPostConfig owned by the workspace (cascades runs).
+   */
+  static async deleteConfig(workspaceId: string, configId: string) {
+    const existing = await prisma.autoPostConfig.findFirst({
+      where: { id: configId, workspaceId },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new AutoPostError("Configuração de autopostagem não encontrada neste workspace.", 404);
+    }
+
+    await prisma.autoPostConfig.delete({
+      where: { id: existing.id },
+    });
+
+    return { success: true };
   }
 
   /**

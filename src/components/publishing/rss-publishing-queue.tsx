@@ -209,6 +209,8 @@ function RssPublishingQueueContent() {
 
   // Fetch articles based on query params
   const fetchArticles = async () => {
+    setErrorMessage(null);
+    setIsLoading(true);
     try {
       const params = new URLSearchParams();
       params.set("includeCounts", "true");
@@ -221,7 +223,18 @@ function RssPublishingQueueContent() {
       if (endDate) params.set("endDate", endDate);
 
       const res = await fetch(`/api/articles?${params.toString()}`);
-      if (!res.ok) throw new Error("Falha ao buscar notícias.");
+      if (!res.ok) {
+        let message = "Falha ao buscar notícias.";
+        try {
+          const errData = await res.json();
+          if (errData?.error && typeof errData.error === "string") {
+            message = errData.error;
+          }
+        } catch {
+          // ignore invalid JSON error payload
+        }
+        throw new Error(message);
+      }
       const data = await res.json();
       setArticles(Array.isArray(data) ? data : Array.isArray(data?.articles) ? data.articles : []);
       if (data?.counts) setStatusCounts(data.counts);
@@ -235,6 +248,8 @@ function RssPublishingQueueContent() {
   useEffect(() => {
     let ignore = false;
     async function loadArticles() {
+      setErrorMessage(null);
+      setIsLoading(true);
       try {
         const params = new URLSearchParams();
         params.set("includeCounts", "true");
@@ -247,7 +262,18 @@ function RssPublishingQueueContent() {
         if (endDate) params.set("endDate", endDate);
 
         const res = await fetch(`/api/articles?${params.toString()}`);
-        if (!res.ok) throw new Error("Falha ao buscar notícias.");
+        if (!res.ok) {
+          let message = "Falha ao buscar notícias.";
+          try {
+            const errData = await res.json();
+            if (errData?.error && typeof errData.error === "string") {
+              message = errData.error;
+            }
+          } catch {
+            // ignore invalid JSON error payload
+          }
+          throw new Error(message);
+        }
         const data = await res.json();
         if (!ignore) {
           setArticles(Array.isArray(data) ? data : Array.isArray(data?.articles) ? data.articles : []);
@@ -868,7 +894,7 @@ function RssPublishingQueueContent() {
                     </div>
 
                     <h3 className="font-heading text-base sm:text-lg font-bold text-foreground leading-snug break-words">
-                      {art.title || art.originalTitle}
+                      {art.title || art.originalTitle || "Sem título"}
                     </h3>
                     {art.status === "SCHEDULED" && art.scheduledAt && (
                       <p className="text-xs font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
@@ -893,7 +919,9 @@ function RssPublishingQueueContent() {
                   <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
                     <div className="text-xs text-muted-foreground flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                      {art.originalPublishedAt
+                      {art.status === "PUBLISHED" && art.lastPublishedAt
+                        ? new Date(art.lastPublishedAt).toLocaleDateString("pt-BR")
+                        : art.originalPublishedAt
                         ? new Date(art.originalPublishedAt).toLocaleDateString("pt-BR")
                         : new Date(art.createdAt).toLocaleDateString("pt-BR")}
                     </div>
@@ -1001,7 +1029,7 @@ function RssPublishingQueueContent() {
 
                     {art.status === "PUBLISHED" && (
                       <>
-                        {art.wordpressPostUrl && (
+                        {art.wordpressPostUrl && /^https?:\/\//i.test(art.wordpressPostUrl) && (
                           <a
                             href={art.wordpressPostUrl}
                             target="_blank"

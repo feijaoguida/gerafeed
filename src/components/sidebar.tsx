@@ -37,9 +37,9 @@ import { ThemeToggle, ThemeToggleRow } from "@/components/theme-toggle";
 import { PlanUsageCard } from "@/components/plan-usage-card";
 import { Badge } from "@/components/ui/badge";
 import {
+  SidebarCollapsibleSection,
   SidebarItem,
   SidebarSection,
-  SidebarSectionLabel,
 } from "@/components/layout/sidebar-primitives";
 import { Logo } from "@/components/brand/logo";
 
@@ -60,7 +60,26 @@ export function Sidebar({
   const searchParams = useSearchParams();
   const currentStatus = searchParams.get("status");
 
+  const isAffiliatesRoute = pathname.startsWith("/affiliates");
+  const isSettingsRoute =
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/help") ||
+    pathname.startsWith("/publishing/auto-post");
+
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const [isAffiliatesOpen, setIsAffiliatesOpen] = useState(isAffiliatesRoute);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(isSettingsRoute);
+  const [prevPathname, setPrevPathname] = useState(pathname);
+
+  if (pathname !== prevPathname) {
+    setPrevPathname(pathname);
+    if (isAffiliatesRoute) {
+      setIsAffiliatesOpen(true);
+    }
+    if (isSettingsRoute) {
+      setIsSettingsOpen(true);
+    }
+  }
 
   const isActive = (path: string, statusFilter?: string) => {
     if (statusFilter !== undefined) {
@@ -152,14 +171,6 @@ export function Sidebar({
                 onClick={() => setIsMobileOpen(false)}
               />
               <SidebarItem
-                href="/publishing/auto-post"
-                label="Autopostagem RSS"
-                icon={<Bot className="w-4 h-4 text-purple-500" />}
-                active={isActive("/publishing/auto-post")}
-                badge={!hasAutoPost ? "PRO" : undefined}
-                onClick={() => setIsMobileOpen(false)}
-              />
-              <SidebarItem
                 href="/articles"
                 label="Minhas Postagens"
                 icon={<Newspaper className="w-4 h-4" />}
@@ -190,20 +201,21 @@ export function Sidebar({
               />
             </SidebarSection>
 
-            {/* Módulo de Afiliados */}
-            <SidebarSection>
-              <SidebarSectionLabel className="flex items-center justify-between">
-                <span className="flex items-center gap-1.5">
-                  <ShoppingBag className="w-3 h-3 text-[#00C2A8]" />
-                  <span>Afiliados</span>
-                </span>
-                {!hasAffiliateModule && (
+            {/* Módulo de Afiliados (Colapsável) */}
+            <SidebarCollapsibleSection
+              icon={<ShoppingBag className="w-3.5 h-3.5 text-[#00C2A8]" />}
+              label="Afiliados"
+              badge={
+                !hasAffiliateModule ? (
                   <Badge variant="warning" size="sm">
                     PRO
                   </Badge>
-                )}
-              </SidebarSectionLabel>
-
+                ) : undefined
+              }
+              isOpen={isAffiliatesOpen}
+              onToggle={() => setIsAffiliatesOpen((prev) => !prev)}
+              hasActiveChild={isAffiliatesRoute}
+            >
               {hasAffiliateModule ? (
                 <>
                   <SidebarItem
@@ -255,58 +267,78 @@ export function Sidebar({
                   onClick={() => setIsMobileOpen(false)}
                 />
               )}
-            </SidebarSection>
+            </SidebarCollapsibleSection>
 
-            {/* Configurações */}
-            <SidebarSection>
-              <SidebarSectionLabel className="flex items-center gap-1.5">
-                <Settings className="w-3 h-3 text-muted-foreground" />
-                <span>Configurações</span>
-              </SidebarSectionLabel>
+            {/* Configurações (Colapsável e Organizada em Subgrupos) */}
+            <SidebarCollapsibleSection
+              icon={<Settings className="w-3.5 h-3.5 text-muted-foreground" />}
+              label="Configurações"
+              isOpen={isSettingsOpen}
+              onToggle={() => setIsSettingsOpen((prev) => !prev)}
+              hasActiveChild={isSettingsRoute}
+            >
+              <div className="space-y-1">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-3 pt-1.5 pb-0.5">
+                  Integrações &amp; IA
+                </div>
+                <SidebarItem
+                  href="/settings/sources"
+                  label="Fontes RSS"
+                  icon={<Rss className="w-4 h-4 text-primary" />}
+                  active={isActive("/settings/sources")}
+                  onClick={() => setIsMobileOpen(false)}
+                />
+                <SidebarItem
+                  href="/publishing/auto-post"
+                  label="Autopostagem RSS"
+                  icon={<Bot className="w-4 h-4 text-purple-500" />}
+                  active={isActive("/publishing/auto-post")}
+                  badge={!hasAutoPost ? "PRO" : undefined}
+                  onClick={() => setIsMobileOpen(false)}
+                />
+                <SidebarItem
+                  href="/settings/wordpress"
+                  label="WordPress"
+                  icon={<Globe className="w-4 h-4 text-[#38BDF8]" />}
+                  active={isActive("/settings/wordpress")}
+                  onClick={() => setIsMobileOpen(false)}
+                />
+                <SidebarItem
+                  href="/settings/ai"
+                  label="Inteligência Artificial"
+                  icon={<Sparkles className="w-4 h-4 text-[#C084FC]" />}
+                  active={isActive("/settings/ai")}
+                  onClick={() => setIsMobileOpen(false)}
+                />
+                <SidebarItem
+                  href="/settings/images"
+                  label="Estratégia de Imagens"
+                  icon={<ImageIcon className="w-4 h-4 text-[#8B5CF6]" />}
+                  active={isActive("/settings/images")}
+                  onClick={() => setIsMobileOpen(false)}
+                />
+              </div>
 
-              <SidebarItem
-                href="/settings/billing"
-                label="Plano & Cobrança"
-                icon={<CreditCard className="w-4 h-4 text-amber-500 dark:text-amber-400" />}
-                active={isActive("/settings/billing")}
-                onClick={() => setIsMobileOpen(false)}
-              />
-              <SidebarItem
-                href="/settings/sources"
-                label="Fontes RSS"
-                icon={<Rss className="w-4 h-4 text-primary" />}
-                active={isActive("/settings/sources")}
-                onClick={() => setIsMobileOpen(false)}
-              />
-              <SidebarItem
-                href="/settings/wordpress"
-                label="WordPress"
-                icon={<Globe className="w-4 h-4 text-[#38BDF8]" />}
-                active={isActive("/settings/wordpress")}
-                onClick={() => setIsMobileOpen(false)}
-              />
-              <SidebarItem
-                href="/settings/ai"
-                label="Inteligência Artificial"
-                icon={<Sparkles className="w-4 h-4 text-[#C084FC]" />}
-                active={isActive("/settings/ai")}
-                onClick={() => setIsMobileOpen(false)}
-              />
-              <SidebarItem
-                href="/settings/images"
-                label="Estratégia de Imagens"
-                icon={<ImageIcon className="w-4 h-4 text-[#8B5CF6]" />}
-                active={isActive("/settings/images")}
-                onClick={() => setIsMobileOpen(false)}
-              />
-              <SidebarItem
-                href="/help"
-                label="Central de Ajuda"
-                icon={<HelpCircle className="w-4 h-4 text-blue-500 dark:text-blue-400" />}
-                active={isActive("/help")}
-                onClick={() => setIsMobileOpen(false)}
-              />
-            </SidebarSection>
+              <div className="space-y-1 pt-2 mt-1 border-t border-border/60">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/70 px-3 pt-0.5 pb-0.5">
+                  Conta &amp; Suporte
+                </div>
+                <SidebarItem
+                  href="/settings/billing"
+                  label="Plano & Cobrança"
+                  icon={<CreditCard className="w-4 h-4 text-amber-500 dark:text-amber-400" />}
+                  active={isActive("/settings/billing")}
+                  onClick={() => setIsMobileOpen(false)}
+                />
+                <SidebarItem
+                  href="/help"
+                  label="Central de Ajuda"
+                  icon={<HelpCircle className="w-4 h-4 text-blue-500 dark:text-blue-400" />}
+                  active={isActive("/help")}
+                  onClick={() => setIsMobileOpen(false)}
+                />
+              </div>
+            </SidebarCollapsibleSection>
 
             {/* Tema e Governança */}
             <div className="pt-2 border-t border-border space-y-1">

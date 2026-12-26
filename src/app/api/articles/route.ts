@@ -3,11 +3,14 @@ import { prisma } from "@/lib/prisma";
 import { ArticlePublishOrigin, ArticleStatus, Prisma } from "@prisma/client";
 import { getSessionWorkspaceId } from "@/lib/workspace";
 import { CommercialArticleType } from "@/lib/affiliate";
+import { logSystemError } from "@/lib/errors/service";
 
 
 export async function GET(request: Request) {
+  let workspaceId: string | undefined;
+  let querySnapshot: Record<string, string | null> | undefined;
   try {
-    const workspaceId = await getSessionWorkspaceId();
+    workspaceId = await getSessionWorkspaceId();
     const { searchParams } = new URL(request.url);
 
     const statusParam = searchParams.get("status");
@@ -20,6 +23,19 @@ export async function GET(request: Request) {
     const startDateParam = searchParams.get("startDate");
     const endDateParam = searchParams.get("endDate");
     const includeCounts = searchParams.get("includeCounts") === "true";
+
+    querySnapshot = {
+      status: statusParam,
+      sourceId: sourceIdParam,
+      wordpressSiteId: wordpressSiteIdParam,
+      commercialType: commercialTypeParam,
+      isAffiliate: isAffiliateParam,
+      publishOrigin: publishOriginParam,
+      search: searchParam || null,
+      startDate: startDateParam,
+      endDate: endDateParam,
+      includeCounts: String(includeCounts),
+    };
 
     const whereClause: Prisma.ArticleWhereInput = {
       workspaceId,
@@ -92,8 +108,10 @@ export async function GET(request: Request) {
       }
     }
 
-    const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") || "50", 10)));
+    const rawPage = Number.parseInt(searchParams.get("page") || "1", 10);
+    const rawLimit = Number.parseInt(searchParams.get("limit") || "50", 10);
+    const page = Number.isFinite(rawPage) ? Math.max(1, rawPage) : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
     const skip = (page - 1) * limit;
     const includeContent = searchParams.get("includeContent") === "true";
     const isPaginatedResponse = searchParams.get("paginated") === "true";
@@ -153,12 +171,12 @@ export async function GET(request: Request) {
         : {}),
     };
 
-    const orderByClause: Prisma.ArticleOrderByWithRelationInput =
+    const orderByClause: Prisma.ArticleOrderByWithRelationInput[] =
       whereClause.status === "SCHEDULED"
-        ? { scheduledAt: "asc" }
+        ? [{ scheduledAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }]
         : whereClause.status === "PUBLISHED"
-        ? { lastPublishedAt: "desc" }
-        : { createdAt: "desc" };
+        ? [{ lastPublishedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }]
+        : [{ createdAt: "desc" }];
 
     const [articles, totalCount, statusGroups] = await Promise.all([
       prisma.article.findMany({
@@ -209,6 +227,20 @@ export async function GET(request: Request) {
     return NextResponse.json(articles);
   } catch (error) {
     console.error("GET /api/articles error:", error);
+    try {
+      await logSystemError({
+        workspaceId: workspaceId ?? null,
+        path: "/api/articles",
+        method: "GET",
+        module: "PUBLISHING",
+        screen: "Publicação de Notícias & Curadoria RSS",
+        error,
+        statusCode: 500,
+        query: querySnapshot,
+      });
+    } catch (logErr) {
+      console.error("Falha ao registrar erro em SystemErrorLog:", logErr);
+    }
     return NextResponse.json({ error: "Erro ao buscar notícias" }, { status: 500 });
   }
 }
