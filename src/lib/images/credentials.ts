@@ -11,7 +11,7 @@ import { AIProviderConfigStored } from "../ai/service";
  * Resolves the active image provider credentials for a specific workspace.
  * Follows the user specification:
  * - If useSameKeyAsTextAi === true:
- *   - OpenAI -> inherits same key, provider "openai", model "gpt-image-1"
+ *   - OpenAI -> inherits same key, provider "openai", model "gpt-image-2.6-flare"
  *   - Gemini -> inherits same key, provider "gemini", model "imagen-4.0-generate-001"
  *   - OpenRouter/OpenAI-Compatible -> inherits same key, provider "openrouter", model "black-forest-labs/flux-1-schnell"
  *   - Anthropic -> cannot inherit (Claude does not generate images); throws friendly error unless customApiKey is configured
@@ -61,7 +61,7 @@ export async function resolveImageCredentials(
     }
 
     if (dedicatedKey) {
-      let defaultModel = "gpt-image-1";
+      let defaultModel = "gpt-image-2.6-flare";
       if (provider === "gemini") defaultModel = "imagen-4.0-generate-001";
       if (provider === "openrouter") defaultModel = "black-forest-labs/flux-1-schnell";
       if (provider === "huggingface") defaultModel = "black-forest-labs/FLUX.1-schnell";
@@ -92,12 +92,12 @@ export async function resolveImageCredentials(
 
   if (activeTextProvider === "openai") {
     if (!textApiKey || textApiKey === "sk-...") {
-      throw new Error("Nenhuma API Key válida da OpenAI encontrada para geração de imagem com OpenAI Images (GPT Image 1).");
+      throw new Error("Nenhuma API Key válida da OpenAI encontrada para geração de imagem com OpenAI Images (GPT Image 2.6).");
     }
     return {
       provider: "openai",
       apiKey: textApiKey,
-      model: "gpt-image-1",
+      model: "gpt-image-2.6-flare",
       isInheritedFromTextAi: true,
       inheritedTextProvider: "OpenAI",
     };
@@ -135,7 +135,7 @@ export async function resolveImageCredentials(
     return {
       provider: "openai",
       apiKey: textApiKey,
-      model: "gpt-image-1",
+      model: "gpt-image-2.6-flare",
       isInheritedFromTextAi: true,
       inheritedTextProvider: "OpenAI",
     };

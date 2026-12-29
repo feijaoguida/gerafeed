@@ -606,7 +606,7 @@ export default function SettingsAiPage() {
       case "pollinations":
         return "flux";
       case "openai":
-        return "gpt-image-1";
+        return "gpt-image-2.6-flare";
       case "gemini":
         return "imagen-4.0-generate-001";
       case "openrouter":
@@ -938,7 +938,7 @@ export default function SettingsAiPage() {
                       >
                         <option value="huggingface">Hugging Face (FLUX.1 Schnell — Gratuito com Token HF)</option>
                         <option value="pollinations">Pollinations.ai (FLUX — Gratuito Sem Chave)</option>
-                        <option value="openai">OpenAI (GPT Image 1 / GPT Image 1 Mini / DALL-E 3)</option>
+                        <option value="openai">OpenAI (GPT Image 2.6 Flare / Sunburst / ChatGPT Image)</option>
                         <option value="gemini">Google Gemini (Imagen 4 / Gemini 2.5 Flash Image)</option>
                         <option value="openrouter">OpenRouter (FLUX.2 / FLUX.1)</option>
                       </Select>

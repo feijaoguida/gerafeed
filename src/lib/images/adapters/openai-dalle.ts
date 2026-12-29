@@ -3,7 +3,7 @@ import { ImageAspectRatio, ImageGeneratorProvider } from "../types";
 
 export class OpenAiDalleAdapter implements ImageGeneratorProvider {
   name = "OpenAI (GPT Image / DALL-E)";
-  defaultModel = "gpt-image-1";
+  defaultModel = "gpt-image-2.6-flare";
   private client: OpenAI;
 
   constructor(apiKey: string, baseUrl?: string) {
@@ -19,7 +19,7 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
     options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }> {
     const model = (options?.model || this.defaultModel).trim();
-    const isGptImage = /^gpt-image-/i.test(model);
+    const isGptImage = /^(?:gpt-image-|chatgpt-image-)/i.test(model);
     const isDalle2 = /^dall-e-2$/i.test(model);
 
     let response;
@@ -31,7 +31,7 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
         prompt,
         n: 1,
         size,
-        quality: "medium",
+        quality: "auto",
       });
     } else if (isDalle2) {
       response = await this.client.images.generate({
