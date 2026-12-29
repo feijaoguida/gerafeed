@@ -32,6 +32,8 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
         n: 1,
         size,
         quality: "auto",
+        output_format: "webp",
+        output_compression: 82,
       });
     } else if (isDalle2) {
       response = await this.client.images.generate({
@@ -54,10 +56,11 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
       });
     }
 
+    const returnedMime = isGptImage ? "image/webp" : "image/png";
     const b64 = response.data?.[0]?.b64_json;
     if (b64) {
       return {
-        imageUrl: `data:image/png;base64,${b64}`,
+        imageUrl: `data:${returnedMime};base64,${b64}`,
         model,
       };
     }
@@ -71,8 +74,9 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
       }
       const buffer = await res.arrayBuffer();
       const base64Data = Buffer.from(buffer).toString("base64");
+      const contentType = res.headers.get("content-type")?.split(";")[0]?.trim() || returnedMime;
       return {
-        imageUrl: `data:image/png;base64,${base64Data}`,
+        imageUrl: `data:${contentType};base64,${base64Data}`,
         model,
       };
     }

@@ -122,6 +122,7 @@ export async function POST(request: Request) {
 
     const result = await validateAndOptimizeUploadedImage(inputBuffer, {
       generateModified,
+      format: "webp",
     });
 
     return NextResponse.json(

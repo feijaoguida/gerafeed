@@ -11,7 +11,11 @@ import {
   ImageCredentialsResolved,
 } from "./types";
 import { DEFAULT_WORKSPACE_ID } from "@/lib/config";
-import { stripImageMetadataFromDataUri } from "@/lib/imageProcessor";
+import {
+  DEFAULT_IMAGE_TARGET_BYTES,
+  DEFAULT_MAX_IMAGE_WIDTH,
+  optimizeImageDataUri,
+} from "@/lib/imageProcessor";
 
 export function createImageGenerator(credentials: ImageCredentialsResolved): ImageGeneratorProvider {
   switch (credentials.provider) {
@@ -50,7 +54,11 @@ export class ImageGenerationService {
       aspectRatio,
     });
 
-    const cleanImageUrl = await stripImageMetadataFromDataUri(result.imageUrl);
+    const cleanImageUrl = await optimizeImageDataUri(result.imageUrl, {
+      format: "webp",
+      maxWidth: DEFAULT_MAX_IMAGE_WIDTH,
+      targetBytes: DEFAULT_IMAGE_TARGET_BYTES,
+    });
 
     return {
       imageUrl: cleanImageUrl,

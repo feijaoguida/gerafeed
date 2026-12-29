@@ -28,6 +28,7 @@ import {
 import { AffiliateBlockManager } from "@/components/affiliate/affiliate-block-manager";
 import { ScheduleArticleModal } from "@/components/publishing/schedule-article-modal";
 import { CanonicalDocument } from "@/lib/affiliate/canonical-document";
+import { compressImageFileForUpload } from "@/lib/client-image-compress";
 import { documentToEditorHtml, editorHtmlToDocument } from "@/lib/affiliate/editor-document";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -380,8 +381,9 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
     setSuccessMessage(null);
 
     try {
+      const preparedFile = await compressImageFileForUpload(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
       formData.append("generateModified", "true");
 
       const uploadRes = await fetch("/api/images/upload", {
@@ -439,8 +441,9 @@ export default function ReviewArticlePage({ params }: { params: Promise<{ id: st
     setSuccessMessage(null);
 
     try {
+      const preparedFile = await compressImageFileForUpload(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
       formData.append("generateModified", "false");
 
       const uploadRes = await fetch("/api/images/upload", {

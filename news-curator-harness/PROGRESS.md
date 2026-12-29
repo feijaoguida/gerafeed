@@ -1288,3 +1288,28 @@ Publicação de Artigos de Afiliados no WordPress e Seleção de Categoria/Site 
 - APIs: `POST` em `/api/auto-post/config`, novo `PUT / DELETE /api/auto-post/config/[id]`, `POST /api/auto-post/run-now` aceitando `{ configId }`, `GET /api/auto-post/runs` incluindo `config.name`, e `/api/dashboard/stats` agregando todas as rotinas ativas.
 - UI `src/components/publishing/auto-post-manager.tsx`: lista de automações salvas, botão **+ Nova Automação**, campo **Nome da Automação**, alerta em destaque quando **Pausada**, confirmação inline de exclusão e coluna **Automação** no histórico.
 - Evidências: `npx prisma generate` PASS; `npx tsc --noEmit` PASS; `npm run lint` PASS (0 erros); `npm run build` PASS (117/117 páginas). *(Nenhum comando executado contra o banco de produção em `.env`.)*
+
+
+---
+
+## Motor de Compressão de Imagens Vercel-Safe (DONE — 2026-12-29)
+
+- **Escopo**:
+  - `src/lib/imageProcessor.ts`: adicionados `DEFAULT_MAX_IMAGE_WIDTH = 1280`, `DEFAULT_IMAGE_TARGET_BYTES = 280 * 1024`, `optimizeImageBuffer` e `optimizeImageDataUri` (WebP com `effort: 4`, `smartSubsample: true`, qualidades adaptativas `82 → 72 → 62`, ou JPEG `mozjpeg`, sem `.withMetadata()`). Atualizados `validateAndOptimizeUploadedImage` (default `format: "jpeg"` retrocompatível, com opção `format: "webp"`) e `processAndStoreImage` (saída WebP redimensionada e comprimida). Mantidos `stripImageMetadata` e `stripImageMetadataFromDataUri`.
+  - `src/lib/images/adapters/openai-dalle.ts`: modelos `gpt-image-*` / `chatgpt-image-*` passam a solicitar `output_format: "webp"` e `output_compression: 82`.
+  - `src/lib/images/service.ts`: `generateImage` passa a otimizar a saída de todos os provedores de IA via `optimizeImageDataUri`.
+  - `src/app/api/images/upload/route.ts`: solicita `format: "webp"` em `validateAndOptimizeUploadedImage`.
+  - `src/lib/wordpress.ts`: `uploadMediaToWordPressWithUrl` comprime e sanitiza para WebP antes do envio em `/wp-json/wp/v2/media` (preservando GIFs) com fallback automático para JPEG (`mozjpeg`) quando o servidor WordPress rejeita WebP.
+  - `src/lib/client-image-compress.ts`: helper client-side (`<canvas>`, limiar `1.5 MB`, largura máx. `1600px`, WebP/JPEG `0.82`) integrado em `src/app/(app)/articles/[id]/page.tsx` e `src/components/publishing/manual-article-creator.tsx`.
+  - Testes atualizados para WebP em `scripts/test-wp-media-metadata.ts` e `scripts/phase35/test-phase35-e2e.ts` (etapa 2).
+  - Harness/SpecKit atualizados: `SPEC.md`, `docs/decisions.md` (`ADR-102`), `MEMORY.md` e `PROGRESS.md`.
+
+### Evidências Verificáveis — Compressão de Imagens
+- Teste unitário `optimizeImageBuffer` / `optimizeImageDataUri` / `OpenAiDalleAdapter` (`npx tsx -e`): `IMAGE_COMPRESSION_TESTS_PASS`
+  - PNG ruidoso `1536x1024`: `4.728.628` bytes → WebP `1280x853`: `568.046` bytes (`-88,0%`, EXIF removido).
+  - PNG suave `1536x1024`: `2.014.162` bytes → WebP `1280x853`: `15.994` bytes (`-99,2%`, `<= 280 KB`).
+- Teste fallback WebP → JPEG em `uploadMediaToWordPressWithUrl` (`npx tsx -e`): `WP_JPEG_FALLBACK_TEST_PASS`.
+- `npx tsx scripts/test-wp-media-metadata.ts`: PASS (`=== ALL WORDPRESS MEDIA METADATA TESTS PASSED ===`).
+- `npx tsx scripts/phase35/test-phase35-e2e.ts`: etapas 1–3 PASS (incluindo `processAndStoreImage` retornando `data:image/webp;base64,`); etapa 4 apresenta divergência **pré-existente** (`4 !== 2` porque o mock em `urlStr.includes("/wp-json/wp/v2/media")` conta tanto o upload binário quanto o `POST /wp-json/wp/v2/media/{id}` de metadados introduzido no commit `9e0e9ac`).
+- `npx tsc --noEmit`: PASS (0 erros).
+- `npm run lint`: PASS (0 erros, 5 warnings preexistentes).

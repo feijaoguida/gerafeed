@@ -34,6 +34,7 @@ import {
   BookOpen,
   Lock,
 } from "lucide-react";
+import { compressImageFileForUpload } from "@/lib/client-image-compress";
 
 import { PageHeader } from "@/components/design-system/page-header";
 import { FormField } from "@/components/design-system/form-field";
@@ -654,8 +655,9 @@ export function ManualArticleCreator({
     setErrorMessage(null);
 
     try {
+      const preparedFile = await compressImageFileForUpload(file);
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
       formData.append("generateModified", "true");
 
       const res = await fetch("/api/images/upload", {
@@ -699,8 +701,9 @@ export function ManualArticleCreator({
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        const preparedFile = await compressImageFileForUpload(file);
         const formData = new FormData();
-        formData.append("file", file);
+        formData.append("file", preparedFile);
         formData.append("generateModified", "false");
 
         const res = await fetch("/api/images/upload", {

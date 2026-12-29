@@ -158,8 +158,8 @@ async function run() {
   // Test processAndStoreImage with Data URI
   const storedDataUri = await processAndStoreImage(uploadResult.imageUrl, "phase35-e2e");
   assert.ok(
-    storedDataUri && storedDataUri.startsWith("data:image/jpeg;base64,"),
-    "processAndStoreImage should process Data URI inputs"
+    storedDataUri && storedDataUri.startsWith("data:image/webp;base64,"),
+    "processAndStoreImage should process Data URI inputs as WebP"
   );
   console.log("   [PASS] Image upload validation & Sharp Data URI pipeline verified.");
 

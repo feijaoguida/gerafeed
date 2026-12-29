@@ -767,3 +767,17 @@ O campo `Article.originalUrl` possuía `@unique` global (`Article_originalUrl_ke
 Decisões:
 1. **Unicidade Escopada por Tenant**: Substituir `Article_originalUrl_key` pelo índice único composto `Article_workspaceId_originalUrl_key` (`@@unique([workspaceId, originalUrl])` no `prisma/schema.prisma`) via migration versionada e idempotente `20261217123000_article_unique_original_url_per_workspace`.
 2. **Deduplicação Cross-Source e Tratamento Idempotente de `P2002`**: `processRssSources` passa a rastrear URLs já processadas entre fontes na mesma execução (`processedUrlsInRun`), e tanto `src/lib/rss.ts` quanto `src/lib/automation/auto-post-service.ts` tratam `P2002` no `prisma.article.create` ignorando a duplicata concorrente com segurança em vez de falhar o processamento.
+
+
+## ADR-102 — Pipeline de Compressão de Imagens WebP em Memória (Vercel-Safe) com Fallback JPEG no WordPress e Pré-Compressão Client-Side
+Status: Accepted & Implemented (2026-12-29).
+
+Contexto:
+Imagens geradas por IA (OpenAI/Gemini em PNG `1536x1024`) e fotos enviadas de celulares ultrapassavam facilmente 2–4 MB (chegando a > 3–5 MB em base64 Data URI), causando risco de erro `413 Payload Too Large` no limite de 4,5 MB das Serverless Functions da Vercel, inflando o banco PostgreSQL e degradando o PageSpeed nos sites WordPress.
+
+Decisões:
+1. **Sem infraestrutura externa**: reutilizar o `sharp` (`0.35.3`) já instalado, executando sanitização (remoção de EXIF/IPTC/XMP), redimensionamento (`1280px`) e compressão adaptativa WebP (alvo `280 KB`, qualidades `82 → 72 → 62`) em uma única etapa em memória.
+2. **Compressão na origem da IA**: na família `gpt-image-*` / `chatgpt-image-*` da OpenAI, solicitar `output_format: "webp"` e `output_compression: 82`, e ainda assim passar o retorno de todos os provedores por `optimizeImageDataUri`.
+3. **Compatibilidade total com WordPress**: enviar WebP por padrão para `/wp-json/wp/v2/media` com fallback automático para JPEG (`mozjpeg`) caso o servidor WordPress retorne erro de tipo MIME não suportado.
+4. **Proteção do limite de 4,5 MB na Vercel**: aplicar `compressImageFileForUpload` (`<canvas>`) no navegador antes de enviar arquivos > 1,5 MB para `/api/images/upload`.
+5. **Retrocompatibilidade**: manter `stripImageMetadata`, `stripImageMetadataFromDataUri` e o default `format: "jpeg"` em `validateAndOptimizeUploadedImage` (enquanto a rota `/api/images/upload` solicita `format: "webp"`).

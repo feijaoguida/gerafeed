@@ -659,3 +659,10 @@ A contratação de planos no Asaas deve ser feita gerando a assinatura (`POST /v
 - `Article.originalUrl` usa unicidade composta por workspace (`@@unique([workspaceId, originalUrl])`, índice `Article_workspaceId_originalUrl_key`, migration `20261217123000_article_unique_original_url_per_workspace`), nunca `@unique` global.
 - `processRssSources` (`src/lib/rss.ts`) e `AutoPostService` (`src/lib/automation/auto-post-service.ts`) tratam `P2002` em `prisma.article.create` como duplicata concorrente a ignorar, e `processRssSources` deduplica também entre fontes dentro da mesma execução via `processedUrlsInRun`.
 - **Múltiplas Rotinas de Autopostagem por Workspace (2026-12-26)**: `AutoPostConfig` passou a ser `1:N` com `Workspace` (campo `name`, migration `20261226204000_phase44_multi_autopost_configs`). Os limites `auto_post_max_schedules_per_day` e `auto_post_max_posts_per_run * schedules` são validados no servidor somando todas as rotinas **ativas** do workspace.
+
+## Pipeline de Compressão de Imagens Vercel-Safe (2026-12-29)
+- Motor central em `src/lib/imageProcessor.ts`: `optimizeImageBuffer` e `optimizeImageDataUri` (`DEFAULT_MAX_IMAGE_WIDTH = 1280`, `DEFAULT_IMAGE_TARGET_BYTES = 280 * 1024`, WebP com qualidades adaptativas `82 → 72 → 62` ou JPEG `mozjpeg`, sempre sem `.withMetadata()`).
+- `ImageGenerationService.generateImage` (`src/lib/images/service.ts`) otimiza a saída de todos os provedores de IA para WebP; `OpenAiDalleAdapter` pede `output_format: "webp"` e `output_compression: 82` para `gpt-image-*` / `chatgpt-image-*`.
+- `processAndStoreImage` e `POST /api/images/upload` retornam Data URIs WebP otimizados.
+- `uploadMediaToWordPressWithUrl` (`src/lib/wordpress.ts`) envia WebP para o WordPress (preservando GIFs) com fallback automático para JPEG se o servidor WordPress rejeitar WebP.
+- `compressImageFileForUpload` (`src/lib/client-image-compress.ts`) pré-comprime fotos > 1,5 MB no navegador antes do upload para evitar o limite de 4,5 MB da Vercel (usado em `articles/[id]/page.tsx` e `manual-article-creator.tsx`).

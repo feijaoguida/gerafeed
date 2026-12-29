@@ -10,7 +10,11 @@ import { editorHtmlToDocument } from "@/lib/affiliate/editor-document";
 import { WordPressAffiliateRenderer } from "@/lib/publisher/wordpress-renderer";
 import { PublicationSyncService } from "@/lib/publisher/publication-sync";
 import { BillingService, AFFILIATE_FEATURES } from "@/lib/billing";
-import { stripImageMetadata } from "@/lib/imageProcessor";
+import {
+  DEFAULT_IMAGE_TARGET_BYTES,
+  DEFAULT_MAX_IMAGE_WIDTH,
+  optimizeImageBuffer,
+} from "@/lib/imageProcessor";
 
 export interface WpCategory {
   id: number;
@@ -248,22 +252,30 @@ export async function uploadMediaToWordPressWithUrl(
       if (mime) contentType = mime;
     }
 
-    // Always strip EXIF/IPTC/XMP metadata (including AI prompt JSON payloads) before uploading to WordPress
-    const sanitized = await stripImageMetadata(imageBuffer, contentType);
+    // Always strip EXIF/IPTC/XMP metadata, resize, and compress to WebP before uploading to WordPress
+    const rawImageBuffer = imageBuffer;
+    const isGif = contentType.toLowerCase().includes("gif");
+    const sanitized = isGif
+      ? { buffer: rawImageBuffer, contentType, extension: "gif" }
+      : await optimizeImageBuffer(rawImageBuffer, {
+          format: "webp",
+          maxWidth: DEFAULT_MAX_IMAGE_WIDTH,
+          targetBytes: DEFAULT_IMAGE_TARGET_BYTES,
+        });
     imageBuffer = sanitized.buffer;
     contentType = sanitized.contentType;
 
     const cleanFilenameBase = mediaMetadata?.filenameBase
       ? mediaMetadata.filenameBase.replace(/[^a-zA-Z0-9_-]/g, "")
       : "";
-    const filename = cleanFilenameBase
+    let filename = cleanFilenameBase
       ? `${cleanFilenameBase}${safeSuffix}.${sanitized.extension}`
       : `article-media-${safeArticleId}${safeSuffix}.${sanitized.extension}`;
 
     const credentials = `${config.username}:${config.applicationPassword}`;
     const base64Auth = Buffer.from(credentials).toString("base64");
 
-    const wpMediaRes = await fetch(`${config.url}/wp-json/wp/v2/media`, {
+    let wpMediaRes = await fetch(`${config.url}/wp-json/wp/v2/media`, {
       method: "POST",
       headers: {
         Authorization: `Basic ${base64Auth}`,
@@ -273,6 +285,38 @@ export async function uploadMediaToWordPressWithUrl(
       body: new Uint8Array(imageBuffer),
       signal: AbortSignal.timeout(25000),
     });
+
+    if (!wpMediaRes.ok && sanitized.extension === "webp") {
+      const firstErrText = await wpMediaRes.text().catch(() => "");
+      const webpRejected =
+        [400, 415, 500].includes(wpMediaRes.status) &&
+        /webp|mime|file type|não permitido|not allowed/i.test(firstErrText);
+
+      if (webpRejected) {
+        const jpegFallback = await optimizeImageBuffer(rawImageBuffer, {
+          format: "jpeg",
+          maxWidth: DEFAULT_MAX_IMAGE_WIDTH,
+          targetBytes: DEFAULT_IMAGE_TARGET_BYTES,
+        });
+        filename = cleanFilenameBase
+          ? `${cleanFilenameBase}${safeSuffix}.${jpegFallback.extension}`
+          : `article-media-${safeArticleId}${safeSuffix}.${jpegFallback.extension}`;
+
+        wpMediaRes = await fetch(`${config.url}/wp-json/wp/v2/media`, {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${base64Auth}`,
+            "Content-Type": jpegFallback.contentType,
+            "Content-Disposition": `attachment; filename="${filename}"`,
+          },
+          body: new Uint8Array(jpegFallback.buffer),
+          signal: AbortSignal.timeout(25000),
+        });
+      } else {
+        console.warn(`WordPress Media API upload failed (${wpMediaRes.status}): ${firstErrText.substring(0, 200)}`);
+        return null;
+      }
+    }
 
     if (!wpMediaRes.ok) {
       const errText = await wpMediaRes.text().catch(() => "");

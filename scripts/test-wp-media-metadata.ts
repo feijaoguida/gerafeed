@@ -171,13 +171,14 @@ async function run() {
     assert.equal(uploaded?.id, 999);
     assert.equal(requests.length, 2);
 
-    // Request 1: binary upload
+    // Request 1: binary upload (compressed to WebP, EXIF stripped)
     const req1 = requests[0];
     assert.equal(req1.url, "https://example.com/wp-json/wp/v2/media");
     assert.equal(
       req1.headers["Content-Disposition"],
-      `attachment; filename="${aiMeta.filenameBase}.jpg"`
+      `attachment; filename="${aiMeta.filenameBase}.webp"`
     );
+    assert.equal(req1.headers["Content-Type"], "image/webp");
     const uploadedBytes = Buffer.from(req1.body as Uint8Array);
     const uploadedMeta = await sharp(uploadedBytes).metadata();
     assert.equal(uploadedMeta.exif, undefined, "Uploaded bytes must have zero EXIF metadata");

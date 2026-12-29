@@ -2,6 +2,29 @@ import sharp from "sharp";
 
 const ALLOWED_IMAGE_FORMATS = new Set(["jpeg", "png", "webp"]);
 export const MAX_UPLOAD_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB
+export const DEFAULT_MAX_IMAGE_WIDTH = 1280;
+export const DEFAULT_IMAGE_TARGET_BYTES = 280 * 1024; // ~280 KB
+
+export type OptimizedImageFormat = "webp" | "jpeg";
+
+export interface OptimizeImageOptions {
+  maxWidth?: number;
+  targetBytes?: number;
+  format?: OptimizedImageFormat;
+  initialQuality?: number;
+  minQuality?: number;
+}
+
+export interface OptimizedImageResult {
+  buffer: Buffer;
+  contentType: string;
+  extension: string;
+  width: number;
+  height: number;
+  format: OptimizedImageFormat;
+  originalBytes: number;
+  optimizedBytes: number;
+}
 
 export interface ValidatedUploadedImageResult {
   imageUrl: string;
@@ -105,12 +128,111 @@ export async function stripImageMetadataFromDataUri(dataUri: string): Promise<st
 }
 
 /**
+ * Compresses, resizes, and strips EXIF/IPTC/XMP metadata from a raster image buffer
+ * in memory using sharp (Vercel-safe). Uses adaptive quality steps to stay under targetBytes.
+ */
+export async function optimizeImageBuffer(
+  inputBuffer: Buffer,
+  options?: OptimizeImageOptions
+): Promise<OptimizedImageResult> {
+  const format: OptimizedImageFormat = options?.format || "webp";
+  const maxWidth = options?.maxWidth || DEFAULT_MAX_IMAGE_WIDTH;
+  const targetBytes = options?.targetBytes || DEFAULT_IMAGE_TARGET_BYTES;
+  const initialQuality = options?.initialQuality ?? 82;
+  const minQuality = options?.minQuality ?? 62;
+  const originalBytes = inputBuffer.length;
+  const contentType = format === "webp" ? "image/webp" : "image/jpeg";
+  const extension = format === "webp" ? "webp" : "jpg";
+
+  if (!inputBuffer || inputBuffer.length === 0) {
+    return {
+      buffer: inputBuffer,
+      contentType,
+      extension,
+      width: 0,
+      height: 0,
+      format,
+      originalBytes: 0,
+      optimizedBytes: 0,
+    };
+  }
+
+  const qualities = [initialQuality, initialQuality - 10, initialQuality - 20]
+    .map((q) => Math.max(minQuality, Math.min(95, q)))
+    .filter((q, idx, arr) => arr.indexOf(q) === idx);
+
+  let bestResult: { data: Buffer; info: { width: number; height: number } } | null = null;
+
+  for (const quality of qualities) {
+    const pipeline = sharp(inputBuffer)
+      .rotate()
+      .resize({ width: maxWidth, withoutEnlargement: true });
+
+    const encoded =
+      format === "webp"
+        ? pipeline.webp({ quality, effort: 4, smartSubsample: true })
+        : pipeline.jpeg({ quality, mozjpeg: true, progressive: true });
+
+    const result = await encoded.toBuffer({ resolveWithObject: true });
+    bestResult = result;
+
+    if (result.data.length <= targetBytes) {
+      break;
+    }
+  }
+
+  const finalResult = bestResult!;
+  return {
+    buffer: finalResult.data,
+    contentType,
+    extension,
+    width: finalResult.info.width,
+    height: finalResult.info.height,
+    format,
+    originalBytes,
+    optimizedBytes: finalResult.data.length,
+  };
+}
+
+/**
+ * Optimizes a base64 Data URI image (resize + metadata stripping + adaptive WebP/JPEG compression).
+ * Returns the original string safely if it is not a base64 raster image Data URI.
+ */
+export async function optimizeImageDataUri(
+  dataUri: string,
+  options?: OptimizeImageOptions
+): Promise<string> {
+  if (!dataUri || typeof dataUri !== "string") return dataUri;
+  const match = dataUri.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
+  if (!match) return dataUri;
+
+  const mime = match[1].toLowerCase();
+  // Preserve GIFs (potentially animated)
+  if (mime.includes("gif")) {
+    return dataUri;
+  }
+
+  try {
+    const inputBuffer = Buffer.from(match[2], "base64");
+    const optimized = await optimizeImageBuffer(inputBuffer, options);
+    return `data:${optimized.contentType};base64,${optimized.buffer.toString("base64")}`;
+  } catch {
+    return dataUri;
+  }
+}
+
+/**
  * Validates image binary buffer magic bytes/structure via sharp, strips metadata (CDR),
- * resizes to safe dimensions, and encodes as Data URI.
+ * resizes to safe dimensions, applies adaptive compression, and encodes as Data URI.
  */
 export async function validateAndOptimizeUploadedImage(
   inputBuffer: Buffer,
-  options?: { generateModified?: boolean; maxWidth?: number }
+  options?: {
+    generateModified?: boolean;
+    maxWidth?: number;
+    format?: OptimizedImageFormat;
+    targetBytes?: number;
+  }
 ): Promise<ValidatedUploadedImageResult> {
   if (!inputBuffer || inputBuffer.length === 0) {
     throw new Error("Arquivo de imagem vazio.");
@@ -145,44 +267,50 @@ export async function validateAndOptimizeUploadedImage(
     throw new Error("Dimensões da imagem inválidas ou superiores ao limite de segurança (8000x8000px).");
   }
 
-  const maxWidth = options?.maxWidth || 1600;
+  const maxWidth = options?.maxWidth || DEFAULT_MAX_IMAGE_WIDTH;
+  const outputFormat: OptimizedImageFormat = options?.format || "jpeg";
+  const targetBytes = options?.targetBytes || DEFAULT_IMAGE_TARGET_BYTES;
 
   // Re-encode via sharp (strips EXIF/active metadata by default for CDR security)
-  const pipelineResult = await sharp(inputBuffer)
-    .rotate()
-    .resize({ width: maxWidth, withoutEnlargement: true })
-    .jpeg({ quality: 85 })
-    .toBuffer({ resolveWithObject: true });
+  const optimizedMain = await optimizeImageBuffer(inputBuffer, {
+    maxWidth,
+    format: outputFormat,
+    targetBytes,
+  });
 
-  const base64 = pipelineResult.data.toString("base64");
-  const imageUrl = `data:image/jpeg;base64,${base64}`;
+  const base64 = optimizedMain.buffer.toString("base64");
+  const imageUrl = `data:${optimizedMain.contentType};base64,${base64}`;
 
   let modifiedImageUrl: string | null = null;
   if (options?.generateModified) {
-    const modifiedBuffer = await sharp(pipelineResult.data)
+    const flippedIntermediate = await sharp(optimizedMain.buffer)
       .flop()
       .modulate({
         brightness: 1.02,
         saturation: 1.05,
       })
-      .jpeg({ quality: 85 })
       .toBuffer();
-    modifiedImageUrl = `data:image/jpeg;base64,${modifiedBuffer.toString("base64")}`;
+    const optimizedModified = await optimizeImageBuffer(flippedIntermediate, {
+      maxWidth,
+      format: outputFormat,
+      targetBytes,
+    });
+    modifiedImageUrl = `data:${optimizedModified.contentType};base64,${optimizedModified.buffer.toString("base64")}`;
   }
 
   return {
     imageUrl,
     modifiedImageUrl,
-    width: pipelineResult.info.width,
-    height: pipelineResult.info.height,
-    format: "jpeg",
+    width: optimizedMain.width,
+    height: optimizedMain.height,
+    format: optimizedMain.format,
   };
 }
 
 /**
  * Downloads an image from imageUrl (or decodes a Data URI), applies horizontal flip (.flop())
- * and subtle contrast/color modulation, and returns the processed image
- * as a Data URI string (`data:image/jpeg;base64,...`).
+ * and subtle contrast/color modulation, resizes/compresses to WebP, and returns the processed image
+ * as a Data URI string (`data:image/webp;base64,...`).
  *
  * This approach works on serverless environments (Vercel) where the
  * filesystem is read-only at runtime.
@@ -226,19 +354,26 @@ export async function processAndStoreImage(
       inputBuffer = Buffer.from(arrayBuffer);
     }
 
-    // Apply sharp transformations: horizontal flip (flop) and slight modulation
-    const processedBuffer = await sharp(inputBuffer)
+    // Apply sharp transformations: orient, resize, horizontal flip (flop), and slight modulation
+    const transformedIntermediate = await sharp(inputBuffer)
+      .rotate()
+      .resize({ width: DEFAULT_MAX_IMAGE_WIDTH, withoutEnlargement: true })
       .flop()
       .modulate({
         brightness: 1.02,
         saturation: 1.05,
       })
-      .jpeg({ quality: 85 })
       .toBuffer();
 
+    const optimized = await optimizeImageBuffer(transformedIntermediate, {
+      format: "webp",
+      maxWidth: DEFAULT_MAX_IMAGE_WIDTH,
+      targetBytes: DEFAULT_IMAGE_TARGET_BYTES,
+    });
+
     // Return as Data URI (works on both local and serverless environments)
-    const base64 = processedBuffer.toString("base64");
-    return `data:image/jpeg;base64,${base64}`;
+    const base64 = optimized.buffer.toString("base64");
+    return `data:${optimized.contentType};base64,${base64}`;
   } catch (error) {
     console.error(`Error processing image for article ${_articleId}:`, error);
     return null;
