@@ -23,6 +23,10 @@ export class OpenAIProvider implements AIProvider {
     });
   }
 
+  private isReasoningOrGpt5Model(): boolean {
+    return /^(?:o[134](?:-|$)|gpt-5)/i.test(this.model.trim());
+  }
+
   async completePrompt(
     systemPrompt: string,
     userPrompt: string,
@@ -36,7 +40,9 @@ export class OpenAIProvider implements AIProvider {
           { role: "user", content: userPrompt },
         ],
         response_format: { type: "json_object" },
-        temperature: options?.temperature ?? 0.7,
+        ...(!this.isReasoningOrGpt5Model()
+          ? { temperature: options?.temperature ?? 0.7 }
+          : {}),
       },
       { timeout: options?.timeoutMs ?? 120000 }
     );
@@ -87,9 +93,9 @@ export class OpenAIProvider implements AIProvider {
           model: this.model,
           messages: [{ role: "user", content: "Responda 'ok' em JSON: {\"status\": \"ok\"}" }],
           response_format: { type: "json_object" },
-          max_tokens: 15,
+          max_completion_tokens: this.isReasoningOrGpt5Model() ? 256 : 32,
         },
-        { timeout: 10000 }
+        { timeout: 20000 }
       );
 
       if (response.choices[0]?.message?.content) {

@@ -550,9 +550,9 @@ export default function SettingsImagesPage() {
                     >
                       <option value="huggingface">Hugging Face (FLUX.1 Schnell — Gratuito com Token HF)</option>
                       <option value="pollinations">Pollinations.ai (FLUX — Gratuito Sem Chave)</option>
-                      <option value="openai">OpenAI (DALL-E 3)</option>
-                      <option value="gemini">Google Gemini (Imagen 3)</option>
-                      <option value="openrouter">OpenRouter (FLUX.1 / FLUX.2)</option>
+                      <option value="openai">OpenAI (GPT Image 1 / GPT Image 1 Mini / DALL-E 3)</option>
+                      <option value="gemini">Google Gemini (Imagen 4 / Gemini 2.5 Flash Image)</option>
+                      <option value="openrouter">OpenRouter (FLUX.2 / FLUX.1)</option>
                     </select>
                   </div>
 
@@ -571,9 +571,9 @@ export default function SettingsImagesPage() {
                           : imageProvider === "pollinations"
                           ? "flux"
                           : imageProvider === "openai"
-                          ? "dall-e-3"
+                          ? "gpt-image-1"
                           : imageProvider === "gemini"
-                          ? "imagen-3.0-generate-002"
+                          ? "imagen-4.0-generate-001"
                           : "black-forest-labs/flux.2-klein-4b"
                       }
                       className="w-full h-11 px-3.5 text-base sm:text-sm rounded-xl border border-border bg-surface text-foreground focus:ring-2 focus:ring-primary"

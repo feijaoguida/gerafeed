@@ -360,12 +360,21 @@ export default function SettingsAiPage() {
     setConnectionSuccess(null);
 
     try {
-      const res = await fetch("/api/ai/test", { method: "POST" });
+      const res = await fetch("/api/ai/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider,
+          apiKey: apiKey.trim() || undefined,
+          model: model.trim() || undefined,
+          baseUrl: baseUrl.trim() || undefined,
+        }),
+      });
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.error || "Falha no teste de conexão.");
+      if (!res.ok) throw new Error(data.message || data.error || "Falha no teste de conexão.");
 
-      setConnectionSuccess(`Conexão bem-sucedida! Resposta do modelo: "${data.reply}"`);
+      setConnectionSuccess(data.message || "Conexão estabelecida com sucesso!");
     } catch (err) {
       setConnectionError(err instanceof Error ? err.message : "Falha ao testar IA.");
     } finally {
@@ -569,7 +578,7 @@ export default function SettingsAiPage() {
       case "openai":
         return "gpt-4o-mini";
       case "gemini":
-        return "gemini-1.5-flash";
+        return "gemini-2.5-flash";
       case "anthropic":
         return "claude-3-5-haiku-20241022";
       case "openai-compatible":
@@ -597,9 +606,9 @@ export default function SettingsAiPage() {
       case "pollinations":
         return "flux";
       case "openai":
-        return "dall-e-3";
+        return "gpt-image-1";
       case "gemini":
-        return "imagen-3.0-generate-002";
+        return "imagen-4.0-generate-001";
       case "openrouter":
         return "black-forest-labs/flux.2-klein-4b";
       default:
@@ -646,7 +655,7 @@ export default function SettingsAiPage() {
           leadingIcon={<ImageIcon className="w-4 h-4" />}
           className={activeTab === "images" ? "font-bold text-primary shadow-xs" : "text-muted-foreground"}
         >
-          IA de Imagens (Hugging Face / DALL-E)
+          IA de Imagens (GPT Image / Imagen / FLUX)
         </Button>
         <Button
           type="button"
@@ -741,14 +750,14 @@ export default function SettingsAiPage() {
                     value={provider}
                     onChange={(e) => setProvider(e.target.value as AIProviderType)}
                   >
-                    <option value="openai">OpenAI (GPT-4o / GPT-4o-mini)</option>
+                    <option value="openai">OpenAI (GPT-4o-mini / GPT-4.1 / GPT-5)</option>
                     <option value="gemini" disabled={!advancedProviders}>
-                      Google Gemini (Gemini 1.5 Flash / Pro){!advancedProviders ? " 🔒 (Requer Upgrade)" : ""}
+                      Google Gemini (Gemini 2.5 Flash / 2.5 Pro){!advancedProviders ? " 🔒 (Requer Upgrade)" : ""}
                     </option>
                     <option value="anthropic" disabled={!advancedProviders}>
-                      Anthropic Claude (Claude 3.5 Haiku / Sonnet){!advancedProviders ? " 🔒 (Requer Upgrade)" : ""}
+                      Anthropic Claude (Claude Sonnet 4 / Haiku 3.5){!advancedProviders ? " 🔒 (Requer Upgrade)" : ""}
                     </option>
-                    <option value="openai-compatible">OpenAI-Compatible (DeepSeek, OpenRouter, Kimi, etc.)</option>
+                    <option value="openai-compatible">OpenAI-Compatible (OpenRouter, DeepSeek, Groq, Kimi, etc.)</option>
                   </Select>
                 </FormField>
 
@@ -929,9 +938,9 @@ export default function SettingsAiPage() {
                       >
                         <option value="huggingface">Hugging Face (FLUX.1 Schnell — Gratuito com Token HF)</option>
                         <option value="pollinations">Pollinations.ai (FLUX — Gratuito Sem Chave)</option>
-                        <option value="openai">OpenAI (DALL-E 3)</option>
-                        <option value="gemini">Google Gemini (Imagen 3)</option>
-                        <option value="openrouter">OpenRouter (FLUX.1 / FLUX.2)</option>
+                        <option value="openai">OpenAI (GPT Image 1 / GPT Image 1 Mini / DALL-E 3)</option>
+                        <option value="gemini">Google Gemini (Imagen 4 / Gemini 2.5 Flash Image)</option>
+                        <option value="openrouter">OpenRouter (FLUX.2 / FLUX.1)</option>
                       </Select>
                     </FormField>
 

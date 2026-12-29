@@ -2,15 +2,15 @@ import OpenAI from "openai";
 import { ImageAspectRatio, ImageGeneratorProvider } from "../types";
 
 export class OpenAiDalleAdapter implements ImageGeneratorProvider {
-  name = "OpenAI DALL-E";
-  defaultModel = "dall-e-3";
+  name = "OpenAI (GPT Image / DALL-E)";
+  defaultModel = "gpt-image-1";
   private client: OpenAI;
 
   constructor(apiKey: string, baseUrl?: string) {
     this.client = new OpenAI({
       apiKey,
       baseURL: baseUrl || undefined,
-      timeout: 45000,
+      timeout: 60000,
     });
   }
 
@@ -18,17 +18,41 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
     prompt: string,
     options?: { model?: string; aspectRatio?: ImageAspectRatio }
   ): Promise<{ imageUrl: string; model: string }> {
-    const model = options?.model || this.defaultModel;
-    const size = options?.aspectRatio === "1:1" ? "1024x1024" : "1792x1024";
+    const model = (options?.model || this.defaultModel).trim();
+    const isGptImage = /^gpt-image-/i.test(model);
+    const isDalle2 = /^dall-e-2$/i.test(model);
 
-    const response = await this.client.images.generate({
-      model,
-      prompt,
-      n: 1,
-      size,
-      quality: "standard",
-      response_format: "b64_json",
-    });
+    let response;
+    if (isGptImage) {
+      // GPT Image family returns b64_json natively and rejects `response_format`
+      const size = options?.aspectRatio === "1:1" ? "1024x1024" : "1536x1024";
+      response = await this.client.images.generate({
+        model,
+        prompt,
+        n: 1,
+        size,
+        quality: "medium",
+      });
+    } else if (isDalle2) {
+      response = await this.client.images.generate({
+        model,
+        prompt,
+        n: 1,
+        size: "1024x1024",
+        response_format: "b64_json",
+      });
+    } else {
+      // dall-e-3 and legacy compatible models
+      const size = options?.aspectRatio === "1:1" ? "1024x1024" : "1792x1024";
+      response = await this.client.images.generate({
+        model,
+        prompt,
+        n: 1,
+        size,
+        quality: "standard",
+        response_format: "b64_json",
+      });
+    }
 
     const b64 = response.data?.[0]?.b64_json;
     if (b64) {
@@ -43,7 +67,7 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
       // Download and convert to Data URI
       const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
       if (!res.ok) {
-        throw new Error(`Falha ao baixar imagem gerada pelo DALL-E: HTTP ${res.status}`);
+        throw new Error(`Falha ao baixar imagem gerada pela OpenAI: HTTP ${res.status}`);
       }
       const buffer = await res.arrayBuffer();
       const base64Data = Buffer.from(buffer).toString("base64");
@@ -53,6 +77,6 @@ export class OpenAiDalleAdapter implements ImageGeneratorProvider {
       };
     }
 
-    throw new Error("A API do OpenAI DALL-E não retornou nenhuma imagem.");
+    throw new Error("A API de imagens da OpenAI não retornou nenhuma imagem.");
   }
 }

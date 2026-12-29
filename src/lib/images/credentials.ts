@@ -11,8 +11,8 @@ import { AIProviderConfigStored } from "../ai/service";
  * Resolves the active image provider credentials for a specific workspace.
  * Follows the user specification:
  * - If useSameKeyAsTextAi === true:
- *   - OpenAI -> inherits same key, provider "openai", model "dall-e-3"
- *   - Gemini -> inherits same key, provider "gemini", model "imagen-3.0-generate-002"
+ *   - OpenAI -> inherits same key, provider "openai", model "gpt-image-1"
+ *   - Gemini -> inherits same key, provider "gemini", model "imagen-4.0-generate-001"
  *   - OpenRouter/OpenAI-Compatible -> inherits same key, provider "openrouter", model "black-forest-labs/flux-1-schnell"
  *   - Anthropic -> cannot inherit (Claude does not generate images); throws friendly error unless customApiKey is configured
  * - If useSameKeyAsTextAi === false:
@@ -61,8 +61,8 @@ export async function resolveImageCredentials(
     }
 
     if (dedicatedKey) {
-      let defaultModel = "dall-e-3";
-      if (provider === "gemini") defaultModel = "imagen-3.0-generate-002";
+      let defaultModel = "gpt-image-1";
+      if (provider === "gemini") defaultModel = "imagen-4.0-generate-001";
       if (provider === "openrouter") defaultModel = "black-forest-labs/flux-1-schnell";
       if (provider === "huggingface") defaultModel = "black-forest-labs/FLUX.1-schnell";
 
@@ -92,12 +92,12 @@ export async function resolveImageCredentials(
 
   if (activeTextProvider === "openai") {
     if (!textApiKey || textApiKey === "sk-...") {
-      throw new Error("Nenhuma API Key válida da OpenAI encontrada para geração de imagem com DALL-E 3.");
+      throw new Error("Nenhuma API Key válida da OpenAI encontrada para geração de imagem com OpenAI Images (GPT Image 1).");
     }
     return {
       provider: "openai",
       apiKey: textApiKey,
-      model: "dall-e-3",
+      model: "gpt-image-1",
       isInheritedFromTextAi: true,
       inheritedTextProvider: "OpenAI",
     };
@@ -105,12 +105,12 @@ export async function resolveImageCredentials(
 
   if (activeTextProvider === "gemini") {
     if (!textApiKey) {
-      throw new Error("Nenhuma API Key válida do Google Gemini encontrada para geração de imagem com Imagen 3.");
+      throw new Error("Nenhuma API Key válida do Google Gemini encontrada para geração de imagem com Google Imagen 4.");
     }
     return {
       provider: "gemini",
       apiKey: textApiKey,
-      model: "imagen-3.0-generate-002",
+      model: "imagen-4.0-generate-001",
       isInheritedFromTextAi: true,
       inheritedTextProvider: "Google Gemini",
     };
@@ -135,7 +135,7 @@ export async function resolveImageCredentials(
     return {
       provider: "openai",
       apiKey: textApiKey,
-      model: "dall-e-3",
+      model: "gpt-image-1",
       isInheritedFromTextAi: true,
       inheritedTextProvider: "OpenAI",
     };

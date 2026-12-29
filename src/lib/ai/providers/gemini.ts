@@ -15,7 +15,7 @@ export class GeminiProvider implements AIProvider {
   private baseUrl: string;
 
   constructor(config: AIProviderConfig) {
-    this.model = config.model || "gemini-1.5-flash";
+    this.model = config.model || "gemini-2.5-flash";
     this.apiKey = config.apiKey;
     this.baseUrl = config.baseUrl || "https://generativelanguage.googleapis.com/v1beta";
   }
@@ -98,10 +98,13 @@ export class GeminiProvider implements AIProvider {
 
   async testConnection(): Promise<AIConnectionResult> {
     try {
-      const endpoint = `${this.baseUrl.replace(/\/+$/, "")}/models/${this.model}:generateContent?key=${this.apiKey}`;
+      const endpoint = `${this.baseUrl.replace(/\/+$/, "")}/models/${encodeURIComponent(this.model)}:generateContent`;
       const res = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": this.apiKey,
+        },
         body: JSON.stringify({
           contents: [{ parts: [{ text: "Responda apenas: {\"status\":\"ok\"}" }] }],
           generationConfig: { responseMimeType: "application/json" }
