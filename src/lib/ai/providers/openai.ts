@@ -23,8 +23,23 @@ export class OpenAIProvider implements AIProvider {
     });
   }
 
-  private isReasoningOrGpt5Model(): boolean {
-    return /^(?:o[134](?:-|$)|gpt-5)/i.test(this.model.trim());
+  private usesDefaultTemperatureOnly(): boolean {
+    return /^(?:o\d+(?:-|$)|gpt-(?:[5-9]|\d{2,})(?:[-.]|$))/i.test(
+      this.model.trim()
+    );
+  }
+
+  private isUnsupportedTemperatureError(error: unknown): boolean {
+    if (!error || typeof error !== "object") return false;
+    const err = error as { status?: unknown; message?: unknown; param?: unknown };
+    const status = typeof err.status === "number" ? err.status : undefined;
+    const message = typeof err.message === "string" ? err.message : "";
+    const param = typeof err.param === "string" ? err.param : "";
+    return (
+      (status === 400 || status === undefined) &&
+      (param === "temperature" ||
+        /'temperature'\s+does not support|unsupported.*temperature/i.test(message))
+    );
   }
 
   async completePrompt(
@@ -32,20 +47,42 @@ export class OpenAIProvider implements AIProvider {
     userPrompt: string,
     options?: { temperature?: number; timeoutMs?: number }
   ): Promise<string> {
-    const response = await this.client.chat.completions.create(
-      {
-        model: this.model,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        response_format: { type: "json_object" },
-        ...(!this.isReasoningOrGpt5Model()
-          ? { temperature: options?.temperature ?? 0.7 }
-          : {}),
-      },
-      { timeout: options?.timeoutMs ?? 120000 }
-    );
+    const omitTemperature = this.usesDefaultTemperatureOnly();
+    const requestTimeout = { timeout: options?.timeoutMs ?? 120000 };
+    const basePayload = {
+      model: this.model,
+      messages: [
+        { role: "system" as const, content: systemPrompt },
+        { role: "user" as const, content: userPrompt },
+      ],
+      response_format: { type: "json_object" as const },
+    };
+
+    let response;
+    if (omitTemperature) {
+      response = await this.client.chat.completions.create(
+        basePayload,
+        requestTimeout
+      );
+    } else {
+      try {
+        response = await this.client.chat.completions.create(
+          {
+            ...basePayload,
+            temperature: options?.temperature ?? 0.7,
+          },
+          requestTimeout
+        );
+      } catch (error) {
+        if (!this.isUnsupportedTemperatureError(error)) {
+          throw error;
+        }
+        response = await this.client.chat.completions.create(
+          basePayload,
+          requestTimeout
+        );
+      }
+    }
 
     const rawContent = response.choices[0]?.message?.content;
     if (!rawContent) {
@@ -93,7 +130,7 @@ export class OpenAIProvider implements AIProvider {
           model: this.model,
           messages: [{ role: "user", content: "Responda 'ok' em JSON: {\"status\": \"ok\"}" }],
           response_format: { type: "json_object" },
-          max_completion_tokens: this.isReasoningOrGpt5Model() ? 256 : 32,
+          max_completion_tokens: this.usesDefaultTemperatureOnly() ? 256 : 32,
         },
         { timeout: 20000 }
       );
