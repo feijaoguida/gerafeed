@@ -20,6 +20,12 @@ import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trackEvent } from "@/lib/analytics";
+import {
+  calculateCouponPricingForCycle,
+  formatCouponDurationLabel,
+  type CouponCyclePricingBreakdown,
+  type CouponDiscountTypeLike,
+} from "@/lib/coupon-pricing";
 
 interface FeatureItem {
   id: string;
@@ -245,6 +251,16 @@ export default function UpgradePage() {
 
   const handleCycleChange = (nextCycle: "MONTHLY" | "YEARLY") => {
     setCycle(nextCycle);
+    if (appliedCoupon) {
+      setAppliedCoupon((prev) =>
+        prev
+          ? {
+              ...prev,
+              durationLabel: formatCouponDurationLabel(prev.durationMonths, nextCycle),
+            }
+          : prev
+      );
+    }
     if (
       appliedCoupon &&
       appliedCoupon.billingCycle &&
@@ -560,19 +576,21 @@ export default function UpgradePage() {
                 appliedCoupon.applicablePlanIds.includes(plan.id));
 
             let promotionalPrice: number | null = null;
-            if (isCouponApplicable && displayPrice > 0) {
-              if (appliedCoupon.discountType === "PERCENTAGE") {
-                promotionalPrice = Math.max(
-                  0,
-                  Math.round(displayPrice * (1 - appliedCoupon.discountValue / 100) * 100) / 100
-                );
-              } else if (appliedCoupon.discountType === "FIXED_DISCOUNT") {
-                promotionalPrice = Math.max(
-                  0,
-                  Math.round((displayPrice - appliedCoupon.discountValue) * 100) / 100
-                );
-              } else if (appliedCoupon.discountType === "FIXED_PRICE") {
-                promotionalPrice = appliedCoupon.discountValue;
+            let couponBreakdown: CouponCyclePricingBreakdown | null = null;
+            if (isCouponApplicable && monthlyPrice > 0) {
+              try {
+                couponBreakdown = calculateCouponPricingForCycle({
+                  monthlyPrice,
+                  annualDiscountPercent: discountPercent,
+                  billingCycle: cycle,
+                  discountType: appliedCoupon.discountType as CouponDiscountTypeLike,
+                  discountValue: appliedCoupon.discountValue,
+                  durationMonths: appliedCoupon.durationMonths,
+                });
+                promotionalPrice = couponBreakdown.discountedAmount;
+              } catch {
+                promotionalPrice = null;
+                couponBreakdown = null;
               }
             }
 
@@ -644,6 +662,19 @@ export default function UpgradePage() {
                           <Tag className="w-3 h-3 shrink-0" />
                           Cupom {appliedCoupon?.code} ({appliedCoupon?.durationLabel})
                         </div>
+                        {cycle === "YEARLY" &&
+                          couponBreakdown &&
+                          couponBreakdown.durationMonths >= 1 &&
+                          couponBreakdown.durationMonths < 12 && (
+                            <p className="text-[11px] text-muted-foreground leading-snug">
+                              {couponBreakdown.promoMonthsInCycle}{" "}
+                              {couponBreakdown.promoMonthsInCycle === 1 ? "mês" : "meses"} por{" "}
+                              {formatCurrency(couponBreakdown.promoMonthlyAmount)} +{" "}
+                              {couponBreakdown.regularMonthsInCycle}{" "}
+                              {couponBreakdown.regularMonthsInCycle === 1 ? "mês" : "meses"} do plano anual • renovação{" "}
+                              {formatCurrency(couponBreakdown.originalAmount)}/ano
+                            </p>
+                          )}
                       </div>
                     ) : (
                       <div className="flex items-baseline gap-1">

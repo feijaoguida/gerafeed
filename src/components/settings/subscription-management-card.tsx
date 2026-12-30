@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowUpCircle, XCircle, RotateCcw, AlertTriangle, Calendar, ShieldCheck, Tag } from "lucide-react";
 import Link from "next/link";
 import { formatCurrency, calculateAnnualPlanPrice } from "@/lib/pricing";
+import { getDiscountBillingCycles } from "@/lib/coupon-pricing";
 
 interface SubscriptionCardProps {
   subscription: {
@@ -44,11 +45,20 @@ export function SubscriptionManagementCard({ subscription }: SubscriptionCardPro
   const [couponCodeInput, setCouponCodeInput] = useState("");
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [couponMessage, setCouponMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const isCouponStillActive = Boolean(
+    subscription.coupon &&
+      (subscription.discountDurationMonths === 0 ||
+        subscription.discountedAmount !== null)
+  );
   const [activeCoupon, setActiveCoupon] = useState<{
     code: string;
     name?: string;
     durationLabel?: string;
-  } | null>(subscription.coupon ? { code: subscription.coupon.code, name: subscription.coupon.name } : null);
+  } | null>(
+    isCouponStillActive && subscription.coupon
+      ? { code: subscription.coupon.code, name: subscription.coupon.name }
+      : null
+  );
 
   const plan = subscription.plan;
   const isFree = plan.slug === "free";
@@ -245,7 +255,21 @@ export function SubscriptionManagementCard({ subscription }: SubscriptionCardPro
                 {subscription.discountDurationMonths === 0
                   ? "Desconto vitalício aplicado às suas faturas."
                   : subscription.discountDurationMonths
-                  ? `Desconto vigente: ciclo ${subscription.discountCyclesUsed || 0} de ${subscription.discountDurationMonths}. As próximas faturas virão com o desconto promocional.`
+                  ? (() => {
+                      const requiredCycles = getDiscountBillingCycles(
+                        subscription.discountDurationMonths,
+                        isYearly ? "YEARLY" : "MONTHLY"
+                      );
+                      if (isYearly) {
+                        const monthsText = `${subscription.discountDurationMonths} ${
+                          subscription.discountDurationMonths === 1 ? "mês" : "meses"
+                        }`;
+                        return `Desconto de ${monthsText} aplicado no ciclo anual (ciclo ${
+                          subscription.discountCyclesUsed || 0
+                        } de ${requiredCycles}). Após o ciclo promocional, a renovação volta ao valor integral.`;
+                      }
+                      return `Desconto vigente: ciclo ${subscription.discountCyclesUsed || 0} de ${requiredCycles}. As próximas faturas virão com o desconto promocional.`;
+                    })()
                   : "Desconto aplicado às suas faturas recorrentes."}
               </p>
             </div>

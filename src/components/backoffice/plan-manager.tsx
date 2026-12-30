@@ -568,14 +568,39 @@ export function PlanManager({ initialPlans, initialFeatures }: PlanManagerProps)
                 <FormField label="Desconto Anual (%)">
                   <Input
                     type="number"
-                    step="1"
+                    step="0.01"
                     min="0"
-                    max="100"
+                    max="99.99"
                     value={annualDiscountPercent}
                     onChange={(e) => setAnnualDiscountPercent(e.target.value)}
                   />
                 </FormField>
               </div>
+
+              {Number(monthlyPrice) > 0 && (() => {
+                const mVal = Number(monthlyPrice) || 0;
+                const dVal = Math.max(0, Math.min(99.99, Number(annualDiscountPercent) || 0));
+                const annualPreview = calculateAnnualPlanPrice(mVal, dVal);
+                const monthlyEq = annualPreview.div(12);
+                const savingsPreview = calculateAnnualSavings(mVal, dVal);
+
+                return (
+                  <div className="p-3 rounded-xl bg-surface-muted/60 border border-border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-muted-foreground">Prévia Anual: </span>
+                      <strong className="text-foreground">{formatCurrency(annualPreview)}/ano</strong>
+                      <span className="text-muted-foreground">
+                        {" "}(equivale a <strong className="text-primary">{formatCurrency(monthlyEq)}/mês</strong>)
+                      </span>
+                    </div>
+                    {dVal > 0 && (
+                      <span className="text-[11px] font-semibold text-[#00C2A8]">
+                        Economia de {formatCurrency(savingsPreview)}/ano
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
                 <FormField label="Artigos/Dia">

@@ -7,6 +7,7 @@ import { calculateAnnualPlanPrice } from "@/lib/pricing";
 import { handleApiError } from "@/lib/errors/service";
 import { auth } from "@/auth";
 import { CouponService } from "@/lib/coupons";
+import { formatCouponPricingSummary } from "@/lib/coupon-pricing";
 import { PlanHistoryService } from "@/lib/plan-history";
 
 const FORBIDDEN_CARD_KEYS = [
@@ -147,7 +148,9 @@ export async function POST(request: Request) {
           durationMonths: couponValidation.coupon.durationMonths,
           durationLabel: couponValidation.durationLabel,
         };
-        couponPricingSummary = `${couponRecord.code} (${couponRecord.durationLabel}) — De R$ ${originalAmount.toFixed(2)} por R$ ${finalAmount.toFixed(2)}`;
+        couponPricingSummary = couponValidation.pricing.breakdown
+          ? `${couponRecord.code} (${couponRecord.durationLabel}) — ${formatCouponPricingSummary(couponValidation.pricing.breakdown)}`
+          : `${couponRecord.code} (${couponRecord.durationLabel}) — De R$ ${originalAmount.toFixed(2)} por R$ ${finalAmount.toFixed(2)}`;
       }
     }
 
@@ -284,45 +287,54 @@ export async function POST(request: Request) {
       providerCustomerId: customerResult.customerId,
     };
 
-    if (!existingSub) {
-      await prisma.subscription.create({
-        data: {
-          workspaceId,
-          planId: plan.id,
-          status: "INCOMPLETE",
-          ...subscriptionData,
-        },
-      });
-    } else {
-      await prisma.subscription.update({
-        where: { id: existingSub.id },
-        data: subscriptionData,
-      });
-    }
+    const savedSub = !existingSub
+      ? await prisma.subscription.create({
+          data: {
+            workspaceId,
+            planId: plan.id,
+            status: "INCOMPLETE",
+            ...subscriptionData,
+          },
+        })
+      : await prisma.subscription.update({
+          where: { id: existingSub.id },
+          data: subscriptionData,
+        });
 
-    // Se cupom aplicado, registra resgate e incrementa usedCount
+    // Se cupom aplicado, cancela eventuais resgates ACTIVE órfãos, registra o novo resgate e incrementa usedCount
     if (couponRecord) {
-      await prisma.couponRedemption.create({
-        data: {
-          couponId: couponRecord.id,
-          workspaceId,
-          userId: userId || null,
-          planId: plan.id,
-          originalAmount,
-          discountedAmount: finalAmount,
-          durationMonths: couponRecord.durationMonths,
-          cyclesUsed: 0,
-          status: "ACTIVE",
-          appliedAt: new Date(),
-        },
-      });
-
-      await prisma.coupon.update({
-        where: { id: couponRecord.id },
-        data: {
-          usedCount: { increment: 1 },
-        },
-      });
+      await prisma.$transaction([
+        prisma.couponRedemption.updateMany({
+          where: {
+            workspaceId,
+            status: "ACTIVE",
+          },
+          data: {
+            status: "CANCELED",
+          },
+        }),
+        prisma.couponRedemption.create({
+          data: {
+            couponId: couponRecord.id,
+            workspaceId,
+            userId: userId || null,
+            planId: plan.id,
+            subscriptionId: savedSub.id,
+            originalAmount,
+            discountedAmount: finalAmount,
+            durationMonths: couponRecord.durationMonths,
+            cyclesUsed: 0,
+            status: "ACTIVE",
+            appliedAt: new Date(),
+          },
+        }),
+        prisma.coupon.update({
+          where: { id: couponRecord.id },
+          data: {
+            usedCount: { increment: 1 },
+          },
+        }),
+      ]);
     }
 
     // Registra eventos no histórico de planos

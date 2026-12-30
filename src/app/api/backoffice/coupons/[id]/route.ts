@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/superadmin";
 import { CouponService } from "@/lib/coupons";
-import { calculateAnnualPlanPrice } from "@/lib/pricing";
+import { validateDurationForCycle } from "@/lib/coupon-pricing";
 import { logSystemError } from "@/lib/errors/service";
 import type { CouponDiscountType, CouponCustomerType, CouponBillingCycle } from "@prisma/client";
 
@@ -136,20 +136,30 @@ export async function PATCH(
       }
     }
 
-    // Validação de sanidade financeira caso tipo/valor/ciclo/planos tenham mudado
+    // Validação de sanidade financeira caso tipo/valor/duração/ciclo/planos tenham mudado
     if (
       body.discountType !== undefined ||
       body.discountValue !== undefined ||
+      body.durationMonths !== undefined ||
       body.billingCycle !== undefined ||
       (Array.isArray(body.planIds) && body.planIds.length > 0)
     ) {
       const effectiveCycle = updateData.billingCycle ?? existingCoupon.billingCycle;
       const effectiveDiscountType = updateData.discountType ?? existingCoupon.discountType;
       const effectiveDiscountValue = updateData.discountValue ?? existingCoupon.discountValue;
+      const effectiveDurationMonths = updateData.durationMonths ?? existingCoupon.durationMonths;
       const effectivePlanIds =
         Array.isArray(body.planIds) && body.planIds.length > 0
           ? body.planIds
           : existingCoupon.plans.map((p) => p.planId);
+
+      const durationValidation = validateDurationForCycle(effectiveDurationMonths, effectiveCycle);
+      if (!durationValidation.valid) {
+        return NextResponse.json(
+          { error: durationValidation.error || "Duração de desconto inválida para o ciclo selecionado." },
+          { status: 400 }
+        );
+      }
 
       const targetPlans = await prisma.plan.findMany({
         where: { id: { in: effectivePlanIds } },
@@ -158,11 +168,24 @@ export async function PATCH(
       for (const plan of targetPlans) {
         try {
           if (effectiveCycle === "MONTHLY" || effectiveCycle === "BOTH") {
-            CouponService.calculateCouponPricing(plan.monthlyPrice, effectiveDiscountType, effectiveDiscountValue);
+            CouponService.calculateCouponPricingForCycle({
+              monthlyPrice: plan.monthlyPrice,
+              annualDiscountPercent: plan.annualDiscountPercent,
+              billingCycle: "MONTHLY",
+              discountType: effectiveDiscountType,
+              discountValue: effectiveDiscountValue,
+              durationMonths: effectiveDurationMonths,
+            });
           }
           if (effectiveCycle === "YEARLY" || effectiveCycle === "BOTH") {
-            const annualPrice = calculateAnnualPlanPrice(plan.monthlyPrice, plan.annualDiscountPercent);
-            CouponService.calculateCouponPricing(annualPrice, effectiveDiscountType, effectiveDiscountValue);
+            CouponService.calculateCouponPricingForCycle({
+              monthlyPrice: plan.monthlyPrice,
+              annualDiscountPercent: plan.annualDiscountPercent,
+              billingCycle: "YEARLY",
+              discountType: effectiveDiscountType,
+              discountValue: effectiveDiscountValue,
+              durationMonths: effectiveDurationMonths,
+            });
           }
         } catch (err) {
           const msg = err instanceof Error ? err.message : "Erro no cálculo de precificação.";

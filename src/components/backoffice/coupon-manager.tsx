@@ -25,6 +25,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/design-system/form-field";
+import {
+  calculateCouponPricingForCycle,
+  formatCouponDurationLabel,
+  getDiscountBillingCycles,
+  validateDurationForCycle,
+} from "@/lib/coupon-pricing";
 
 interface AvailablePlan {
   id: string;
@@ -202,8 +208,16 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
     }
   };
 
+  const durationValidation = validateDurationForCycle(formDurationMonths, formBillingCycle);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!durationValidation.valid) {
+      setErrorMessage(
+        durationValidation.error || "Duração de desconto inválida para o ciclo selecionado."
+      );
+      return;
+    }
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -255,38 +269,8 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
     }
   };
 
-  // Helper para simulação de cálculo no modal
-  const calculateAnnualPrice = (monthly: number, discountPercent: number) => {
-    if (monthly <= 0) return 0;
-    return Math.round(monthly * 12 * (1 - discountPercent / 100) * 100) / 100;
-  };
-
-  const calculatePlanSimulation = (basePrice: number | string) => {
-    const orig = Number(basePrice);
-    const dVal = parseFloat(formDiscountValue) || 0;
-    let discounted = orig;
-
-    if (formDiscountType === "PERCENTAGE") {
-      discounted = orig * (1 - dVal / 100);
-    } else if (formDiscountType === "FIXED_DISCOUNT") {
-      discounted = orig - dVal;
-    } else if (formDiscountType === "FIXED_PRICE") {
-      discounted = dVal;
-    }
-
-    discounted = Math.max(0, parseFloat(discounted.toFixed(2)));
-    const savings = Math.max(0, orig - discounted);
-    return { orig, discounted, savings };
-  };
-
   const formatDurationText = (months: number, cycle?: "MONTHLY" | "YEARLY" | "BOTH") => {
-    if (months === 0) return "Para Sempre";
-    if (cycle === "YEARLY") {
-      if (months === 1) return "No 1º Ano";
-      return `Nos ${months} Primeiros Anos`;
-    }
-    if (months === 1) return "No 1º Mês";
-    return `Nos ${months} Primeiros Meses`;
+    return formatCouponDurationLabel(months, cycle);
   };
 
   const formatCustomerTypeText = (type: "NEW" | "BASE" | "BOTH") => {
@@ -316,7 +300,7 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
       />
 
       {/* Alertas */}
-      {errorMessage && (
+      {errorMessage && !isModalOpen && (
         <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-sm flex items-center gap-3">
           <AlertCircle className="w-5 h-5 shrink-0 text-rose-500" />
           <span>{errorMessage}</span>
@@ -436,7 +420,7 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
                       {coupon.discountType === "PERCENTAGE" && `${coupon.discountValue}% OFF`}
                       {coupon.discountType === "FIXED_DISCOUNT" && `- R$ ${Number(coupon.discountValue).toFixed(2)}`}
                       {coupon.discountType === "FIXED_PRICE" &&
-                        `Pague R$ ${Number(coupon.discountValue).toFixed(2)}/${coupon.billingCycle === "YEARLY" ? "ano" : "ciclo"}`}
+                        `Pague R$ ${Number(coupon.discountValue).toFixed(2).replace(".", ",")}/mês`}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
@@ -575,6 +559,13 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
             </CardHeader>
 
             <form onSubmit={handleSubmit} className="space-y-5">
+              {errorMessage && (
+                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                  <span>{errorMessage}</span>
+                </div>
+              )}
+
               {/* Nome e Código */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <FormField label="Nome do Cupom" required>
@@ -630,9 +621,9 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
                     }
                     className="w-full h-10 px-3 rounded-xl bg-surface border border-border text-foreground text-xs focus:ring-2 focus:ring-primary outline-hidden"
                   >
-                    <option value="FIXED_PRICE">Preço Fixo Mensalidade (ex: R$ 19,90)</option>
+                    <option value="FIXED_PRICE">Preço Fixo Mensalidade (ex: R$ 9,99/mês)</option>
                     <option value="PERCENTAGE">Desconto Percentual (% OFF)</option>
-                    <option value="FIXED_DISCOUNT">Desconto em Valor Fixo (- R$)</option>
+                    <option value="FIXED_DISCOUNT">Desconto em Valor Fixo (- R$/mês)</option>
                   </select>
                 </FormField>
 
@@ -641,10 +632,8 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
                     formDiscountType === "PERCENTAGE"
                       ? "Percentual (%)"
                       : formDiscountType === "FIXED_PRICE"
-                      ? formBillingCycle === "YEARLY"
-                        ? "Valor da Anuidade (R$)"
-                        : "Valor da Cobrança (R$)"
-                      : "Abatimento Fixo (R$)"
+                      ? "Preço Promocional Mensal (R$)"
+                      : "Abatimento Fixo / Mês (R$)"
                   }
                   required
                 >
@@ -652,48 +641,74 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
                     type="number"
                     step="0.01"
                     min="0.01"
-                    placeholder="19.90"
+                    placeholder="9.99"
                     value={formDiscountValue}
                     onChange={(e) => setFormDiscountValue(e.target.value)}
                     required
                   />
                 </FormField>
 
-                <FormField
-                  label={formBillingCycle === "YEARLY" ? "Quanto tempo (anos)" : "Quanto tempo (ciclos/meses)"}
-                  required
-                >
+                <FormField label="Duração do desconto (meses)" required>
                   <Input
                     type="number"
                     min="0"
                     step="1"
                     placeholder="3"
                     value={formDurationMonths}
-                    onChange={(e) => setFormDurationMonths(parseInt(e.target.value, 10) || 0)}
+                    onChange={(e) => {
+                      setFormDurationMonths(parseInt(e.target.value, 10) || 0);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
+                    className={!durationValidation.valid ? "border-rose-500 focus:ring-rose-500" : undefined}
                     required
                   />
+                  <span className="text-[10px] text-muted-foreground mt-1 block">
+                    0 = Para sempre • 1 a 12 = proporcional no 1º ano • múltiplos de 12 (24, 36...)
+                  </span>
                 </FormField>
               </div>
+
+              {/* Aviso/Bloqueio de Duração Inválida */}
+              {!durationValidation.valid && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-400 flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+                  <span>
+                    <strong className="block mb-0.5">Duração bloqueada para o ciclo selecionado</strong>
+                    {durationValidation.error}
+                  </span>
+                </div>
+              )}
 
               {/* Legenda Dinâmica de Duração */}
               <div className="p-3 rounded-xl bg-primary/5 border border-primary/15 text-xs text-primary flex items-start gap-2.5">
                 <Clock className="w-4 h-4 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-semibold">Regra de Duração no Asaas: </span>
+                <div className="space-y-1">
+                  <span className="font-semibold block">Regra de Duração no Asaas:</span>
                   {formDurationMonths === 0 && (
-                    <span><strong>Para Sempre</strong> — O desconto será aplicado continuamente em todas as cobranças enquanto a assinatura permanecer ativa.</span>
-                  )}
-                  {formDurationMonths === 1 && (
                     <span>
-                      <strong>{formBillingCycle === "YEARLY" ? "1º Ano" : "1º Mês"}</strong> — O cliente paga o valor promocional na 1ª fatura. A partir do 2º ciclo, o Asaas cobra o valor integral normal do plano.
+                      <strong>Para Sempre</strong> — O desconto é aplicado em todas as renovações enquanto a assinatura estiver ativa (no Anual, incide sobre os 12 meses de cada anuidade).
                     </span>
                   )}
-                  {formDurationMonths > 1 && (
-                    <span>
-                      <strong>
-                        {formDurationMonths} Primeiros {formBillingCycle === "YEARLY" ? "Anos" : "Meses"}
-                      </strong>{" "}
-                      — O cliente pagará o valor promocional nas {formDurationMonths} primeiras faturas. A partir do {formDurationMonths + 1}º ciclo, o sistema atualiza automaticamente o Asaas para o valor cheio do plano.
+                  {formDurationMonths > 0 && (
+                    <span className="block space-y-0.5">
+                      {(formBillingCycle === "MONTHLY" || formBillingCycle === "BOTH") && (
+                        <span className="block">
+                          <strong>Mensal:</strong> {formDurationMonths}{" "}
+                          {formDurationMonths === 1 ? "fatura mensal" : "faturas mensais"} com desconto; a partir do {formDurationMonths + 1}º mês o Asaas cobra o valor integral.
+                        </span>
+                      )}
+                      {(formBillingCycle === "YEARLY" || formBillingCycle === "BOTH") && (
+                        <span className="block">
+                          <strong>Anual:</strong>{" "}
+                          {formDurationMonths < 12
+                            ? `${formDurationMonths} ${formDurationMonths === 1 ? "mês promocional" : "meses promocionais"} + ${12 - formDurationMonths} ${12 - formDurationMonths === 1 ? "mês" : "meses"} no valor anual proporcional dentro da 1ª fatura anual; após paga, o Asaas restaura automaticamente o valor anual cheio.`
+                            : formDurationMonths === 12
+                            ? "desconto aplicado no 1º ano inteiro (1 fatura anual); após paga, o Asaas restaura automaticamente o valor anual cheio."
+                            : formDurationMonths % 12 === 0
+                            ? `${getDiscountBillingCycles(formDurationMonths, "YEARLY")} anuidades inteiras com desconto; após o período, o Asaas restaura automaticamente o valor anual cheio.`
+                            : "inválido para o ciclo Anual — informe de 1 a 12 meses, múltiplos de 12 (24, 36...) ou mude o Modo de Pagamento para Apenas Mensal."}
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
@@ -811,38 +826,75 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
                       .filter((p) => formSelectedPlanIds.includes(p.id))
                       .map((p) => {
                         const monthlyBase = Number(p.monthlyPrice);
-                        const annualBase = calculateAnnualPrice(
-                          monthlyBase,
-                          Number(p.annualDiscountPercent ?? 0)
-                        );
-                        const simMonthly = calculatePlanSimulation(monthlyBase);
-                        const simAnnual = calculatePlanSimulation(annualBase);
-                        const annualMonthlyEq = (simAnnual.discounted / 12).toFixed(2);
+                        const discountPct = Number(p.annualDiscountPercent ?? 0);
+                        const parsedVal = parseFloat(formDiscountValue) || 0;
+
+                        let monthlySim: ReturnType<typeof calculateCouponPricingForCycle> | null = null;
+                        let monthlyErr: string | null = null;
+                        if (formBillingCycle === "MONTHLY" || formBillingCycle === "BOTH") {
+                          try {
+                            monthlySim = calculateCouponPricingForCycle({
+                              monthlyPrice: monthlyBase,
+                              annualDiscountPercent: discountPct,
+                              billingCycle: "MONTHLY",
+                              discountType: formDiscountType,
+                              discountValue: parsedVal,
+                              durationMonths: formDurationMonths,
+                            });
+                          } catch (err) {
+                            monthlyErr = err instanceof Error ? err.message : "Configuração inválida.";
+                          }
+                        }
+
+                        let yearlySim: ReturnType<typeof calculateCouponPricingForCycle> | null = null;
+                        let yearlyErr: string | null = null;
+                        if (formBillingCycle === "YEARLY" || formBillingCycle === "BOTH") {
+                          try {
+                            yearlySim = calculateCouponPricingForCycle({
+                              monthlyPrice: monthlyBase,
+                              annualDiscountPercent: discountPct,
+                              billingCycle: "YEARLY",
+                              discountType: formDiscountType,
+                              discountValue: parsedVal,
+                              durationMonths: formDurationMonths,
+                            });
+                          } catch (err) {
+                            yearlyErr = err instanceof Error ? err.message : "Configuração inválida.";
+                          }
+                        }
+
+                        const fmt = (n: number) => n.toFixed(2).replace(".", ",");
 
                         return (
                           <div
                             key={p.id}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 p-2.5 rounded-lg bg-surface border border-border"
+                            className="flex flex-col gap-1.5 p-2.5 rounded-lg bg-surface border border-border"
                           >
                             <span className="font-semibold text-foreground">{p.name}:</span>
-                            <div className="text-left sm:text-right space-y-1">
+                            <div className="space-y-1">
                               {(formBillingCycle === "MONTHLY" || formBillingCycle === "BOTH") && (
                                 <div>
                                   <span className="text-[10px] uppercase font-bold text-muted-foreground mr-1.5">
                                     Mensal:
                                   </span>
-                                  {formDurationMonths === 0 ? (
-                                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                      R$ {simMonthly.discounted.toFixed(2)}/mês permanente
-                                    </span>
-                                  ) : (
-                                    <span>
-                                      <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                        {formDurationMonths}x de R$ {simMonthly.discounted.toFixed(2)}
-                                      </strong>
-                                      <span className="text-muted-foreground"> (depois R$ {simMonthly.orig.toFixed(2)}/mês)</span>
-                                    </span>
-                                  )}
+                                  {monthlyErr ? (
+                                    <span className="text-rose-500 font-medium">{monthlyErr}</span>
+                                  ) : monthlySim ? (
+                                    formDurationMonths === 0 ? (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                        R$ {fmt(monthlySim.discountedAmount)}/mês permanente
+                                      </span>
+                                    ) : (
+                                      <span>
+                                        <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                          {monthlySim.billingCyclesWithDiscount}x de R$ {fmt(monthlySim.discountedAmount)}/mês
+                                        </strong>
+                                        <span className="text-muted-foreground">
+                                          {" "}(depois R$ {fmt(monthlySim.originalAmount)}/mês)
+                                        </span>
+                                      </span>
+                                    )
+                                  ) : null}
                                 </div>
                               )}
                               {(formBillingCycle === "YEARLY" || formBillingCycle === "BOTH") && (
@@ -850,20 +902,42 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
                                   <span className="text-[10px] uppercase font-bold text-muted-foreground mr-1.5">
                                     Anual:
                                   </span>
-                                  {formDurationMonths === 0 ? (
-                                    <span className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                      R$ {simAnnual.discounted.toFixed(2)}/ano (R$ {annualMonthlyEq}/mês)
-                                    </span>
-                                  ) : (
-                                    <span>
-                                      <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
-                                        {formDurationMonths}x de R$ {simAnnual.discounted.toFixed(2)}/ano
-                                      </strong>
-                                      <span className="text-muted-foreground">
-                                        {" "}(R$ {annualMonthlyEq}/mês • depois R$ {simAnnual.orig.toFixed(2)}/ano)
+                                  {yearlyErr ? (
+                                    <span className="text-rose-500 font-medium">{yearlyErr}</span>
+                                  ) : yearlySim ? (
+                                    formDurationMonths === 0 ? (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                        R$ {fmt(yearlySim.discountedAmount)}/ano (equiv. R$ {fmt(yearlySim.effectiveMonthlyAmount)}/mês • permanente)
                                       </span>
-                                    </span>
-                                  )}
+                                    ) : formDurationMonths < 12 ? (
+                                      <span>
+                                        <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                          1º ano: R$ {fmt(yearlySim.discountedAmount)}
+                                        </strong>
+                                        <span className="text-muted-foreground">
+                                          {" "}({yearlySim.promoMonthsInCycle}m a R$ {fmt(yearlySim.promoMonthlyAmount)} + {yearlySim.regularMonthsInCycle}m a R$ {fmt(yearlySim.regularMonthlyAmount)} • equiv. R$ {fmt(yearlySim.effectiveMonthlyAmount)}/mês • renovação R$ {fmt(yearlySim.originalAmount)}/ano)
+                                        </span>
+                                      </span>
+                                    ) : formDurationMonths === 12 ? (
+                                      <span>
+                                        <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                          1º ano: R$ {fmt(yearlySim.discountedAmount)}
+                                        </strong>
+                                        <span className="text-muted-foreground">
+                                          {" "}(equiv. R$ {fmt(yearlySim.effectiveMonthlyAmount)}/mês • renovação R$ {fmt(yearlySim.originalAmount)}/ano)
+                                        </span>
+                                      </span>
+                                    ) : (
+                                      <span>
+                                        <strong className="text-emerald-600 dark:text-emerald-400 font-bold">
+                                          {yearlySim.billingCyclesWithDiscount}x de R$ {fmt(yearlySim.discountedAmount)}/ano
+                                        </strong>
+                                        <span className="text-muted-foreground">
+                                          {" "}(equiv. R$ {fmt(yearlySim.effectiveMonthlyAmount)}/mês • depois R$ {fmt(yearlySim.originalAmount)}/ano)
+                                        </span>
+                                      </span>
+                                    )
+                                  ) : null}
                                 </div>
                               )}
                             </div>
@@ -903,7 +977,7 @@ export function CouponManager({ initialCoupons, availablePlans }: CouponManagerP
                   type="submit"
                   variant="gradient"
                   size="sm"
-                  disabled={isLoading || formSelectedPlanIds.length === 0}
+                  disabled={isLoading || formSelectedPlanIds.length === 0 || !durationValidation.valid}
                   className="gap-2"
                 >
                   {isLoading && <RefreshCw className="w-4 h-4 animate-spin" />}

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { DEFAULT_WORKSPACE_ID } from "@/lib/workspace";
 import { PlanHistoryService } from "@/lib/plan-history";
 import { logSystemError } from "@/lib/errors/service";
+import { getDiscountBillingCycles } from "@/lib/coupon-pricing";
 import {
   LimitResource,
   LimitCheckResult,
@@ -222,7 +223,7 @@ export class BillingService {
   static async getWorkspaceSubscription(workspaceId: string = DEFAULT_WORKSPACE_ID) {
     let sub = await prisma.subscription.findUnique({
       where: { workspaceId },
-      include: { plan: true },
+      include: { plan: true, coupon: true },
     });
 
     if (!sub) {
@@ -248,7 +249,7 @@ export class BillingService {
           planId: freePlan.id,
           status: "ACTIVE",
         },
-        include: { plan: true },
+        include: { plan: true, coupon: true },
       });
     }
 
@@ -825,12 +826,44 @@ export class BillingService {
       }
 
       const durationMonths = subscription.discountDurationMonths || 1;
+      const subscriptionCycle: "MONTHLY" | "YEARLY" =
+        subscription.billingCycle === "YEARLY" || subscription.plan?.periodicity === "YEARLY"
+          ? "YEARLY"
+          : "MONTHLY";
+      const requiredBillingCycles = getDiscountBillingCycles(durationMonths, subscriptionCycle);
 
-      // Conta quantas faturas confirmadas/recebidas existem para esta assinatura
+      // Busca a redenção ativa mais recente para evitar contar faturas históricas anteriores à aplicação do cupom
+      const activeRedemption = await prisma.couponRedemption.findFirst({
+        where: {
+          workspaceId: subscription.workspaceId,
+          couponId: subscription.couponId,
+          status: "ACTIVE",
+        },
+        orderBy: { appliedAt: "desc" },
+      });
+
+      const sinceFilter = activeRedemption?.appliedAt
+        ? {
+            OR: [
+              { confirmedAt: { gte: activeRedemption.appliedAt } },
+              { receivedAt: { gte: activeRedemption.appliedAt } },
+              {
+                AND: [
+                  { confirmedAt: null },
+                  { receivedAt: null },
+                  { createdAt: { gte: activeRedemption.appliedAt } },
+                ],
+              },
+            ],
+          }
+        : {};
+
+      // Conta quantas faturas confirmadas/recebidas existem para esta assinatura desde a aplicação do cupom
       const paidInvoicesCount = await prisma.invoice.count({
         where: {
           subscriptionId: subscription.id,
           status: { in: ["CONFIRMED", "RECEIVED"] },
+          ...sinceFilter,
         },
       });
 
@@ -852,18 +885,19 @@ export class BillingService {
         });
       }
 
-      // Se já atingiu ou superou a duração em meses do desconto promocional
-      if (currentCyclesUsed >= durationMonths && subscription.originalPlanAmount) {
+      // Se já atingiu ou superou o número de ciclos de cobrança com desconto no gateway
+      if (currentCyclesUsed >= requiredBillingCycles && subscription.originalPlanAmount) {
         const originalAmountNum = Number(subscription.originalPlanAmount);
         const currentAmountNum = subscription.amount ? Number(subscription.amount) : null;
 
-        // Se o valor local ainda não foi restaurado para o original
-        if (currentAmountNum !== originalAmountNum) {
+        // Se o valor local ainda não foi restaurado para o original (ou ainda há discountedAmount ativo)
+        if (currentAmountNum !== originalAmountNum || subscription.discountedAmount !== null) {
           console.log(
-            `[BillingService] Ciclo promocional de ${durationMonths} meses concluído para assinatura ${subscription.id} (${currentCyclesUsed}/${durationMonths}). Restaurando valor para R$ ${originalAmountNum.toFixed(2)}...`
+            `[BillingService] Ciclo promocional concluído para assinatura ${subscription.id} (${currentCyclesUsed}/${requiredBillingCycles} ciclos ${subscriptionCycle}, ${durationMonths} meses). Restaurando valor para R$ ${originalAmountNum.toFixed(2)}...`
           );
 
           // 1. Atualiza no Asaas se houver assinatura vinculada
+          let gatewayUpdated = true;
           if (subscription.asaasSubscriptionId) {
             const { getPaymentGateway } = await import("@/lib/payments");
             const gateway = getPaymentGateway("asaas");
@@ -877,6 +911,7 @@ export class BillingService {
               });
               console.log(`[BillingService] Assinatura Asaas ${subscription.asaasSubscriptionId} atualizada para R$ ${originalAmountNum.toFixed(2)} com sucesso.`);
             } catch (gatewayErr) {
+              gatewayUpdated = false;
               await logSystemError({
                 path: "/lib/billing/evaluateSubscriptionDiscountLifecycle",
                 module: "BILLING",
@@ -886,6 +921,11 @@ export class BillingService {
                 error: gatewayErr,
               });
             }
+          }
+
+          // Não encerra localmente se o gateway falhou — permite retry automático no próximo webhook/sync/reconcile
+          if (!gatewayUpdated) {
+            return { evaluated: true, transitionedToOriginalPrice: false, cyclesUsed: currentCyclesUsed };
           }
 
           // 2. Atualiza a assinatura localmente
@@ -912,35 +952,46 @@ export class BillingService {
           });
 
           // 4. Registra evento no Histórico de Planos
+          const unitLabel = subscriptionCycle === "YEARLY" ? "ano" : "mês";
+          const cycleWord = subscriptionCycle === "YEARLY"
+            ? requiredBillingCycles === 1
+              ? "1 ciclo anual"
+              : `${requiredBillingCycles} ciclos anuais`
+            : requiredBillingCycles === 1
+            ? "1 ciclo mensal"
+            : `${requiredBillingCycles} ciclos mensais`;
+
           await PlanHistoryService.recordPlanEvent({
             workspaceId: subscription.workspaceId,
             newPlanId: subscription.planId,
             newPlanName: subscription.plan.name,
             eventType: "DISCOUNT_ENDED",
+            billingCycle: subscriptionCycle,
             originalAmount: subscription.originalPlanAmount,
             chargedAmount: subscription.originalPlanAmount,
             couponId: subscription.couponId,
             couponCode: subscription.coupon?.code || null,
             discountDurationMonths: durationMonths,
             asaasSubscriptionId: subscription.asaasSubscriptionId,
-            notes: `Fim do período promocional de ${durationMonths} meses do cupom ${subscription.coupon?.code || ""}. Valor mensal restaurado para o preço integral do plano (R$ ${originalAmountNum.toFixed(2)}/mês).`,
+            notes: `Fim do período promocional de ${durationMonths} meses (${cycleWord}) do cupom ${subscription.coupon?.code || ""}. Valor restaurado para o preço integral do plano (R$ ${originalAmountNum.toFixed(2)}/${unitLabel}).`,
           });
 
           return { evaluated: true, transitionedToOriginalPrice: true, cyclesUsed: currentCyclesUsed };
         }
       }
 
-      // Salvaguarda: se uma nova cobrança PAYMENT_CREATED foi disparada e a contagem total de faturas geradas (não canceladas)
-      // for maior que durationMonths (ex.: a 4ª cobrança), garante que ela assuma o valor cheio
+      // Salvaguarda: se uma nova cobrança PAYMENT_CREATED foi disparada e a contagem total de faturas geradas
+      // desde a aplicação do cupom (não canceladas) for maior que requiredBillingCycles, garante que ela assuma o valor cheio
       if (context.eventType === "PAYMENT_CREATED" && subscription.originalPlanAmount && subscription.asaasSubscriptionId) {
         const totalInvoicesCount = await prisma.invoice.count({
           where: {
             subscriptionId: subscription.id,
             status: { notIn: ["CANCELED", "REFUNDED", "FAILED"] },
+            ...sinceFilter,
           },
         });
 
-        if (totalInvoicesCount > durationMonths) {
+        if (totalInvoicesCount > requiredBillingCycles) {
           const originalAmountNum = Number(subscription.originalPlanAmount);
           const { getPaymentGateway } = await import("@/lib/payments");
           const gateway = getPaymentGateway("asaas");

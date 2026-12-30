@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/superadmin";
 import { getPaymentGateway } from "@/lib/payments";
 import { AsaasGateway } from "@/lib/payments/asaas";
+import { BillingService } from "@/lib/billing";
 
 export async function POST(
   _request: Request,
@@ -139,6 +140,16 @@ export async function POST(
           syncedInvoicesCount++;
         }
         logs.push(`Faturas sincronizadas com sucesso: ${syncedInvoicesCount}`);
+
+        const lifecycleResult = await BillingService.evaluateSubscriptionDiscountLifecycle(
+          subscription.id,
+          { eventType: "BACKOFFICE_RECONCILE" }
+        );
+        if (lifecycleResult.transitionedToOriginalPrice) {
+          logs.push(
+            `Ciclo promocional concluído (${lifecycleResult.cyclesUsed} ciclo(s)). Valor da assinatura restaurado para o preço integral no Asaas.`
+          );
+        }
       }
     } else {
       logs.push("Nenhuma assinatura Asaas vinculada a este workspace para reconciliar.");

@@ -42,7 +42,7 @@ async function main() {
           name: "Cupom Exclusivo Anual E2E",
           discountType: "PERCENTAGE",
           discountValue: 10,
-          durationMonths: 1,
+          durationMonths: 12,
           customerType: "BOTH",
           billingCycle: "YEARLY",
           active: true,
@@ -131,7 +131,7 @@ async function main() {
         expectedDiscounted,
         "Desconto de 10% deve incidir sobre o preço anual."
       );
-      assert.equal(yearlyOnYearly.durationLabel, "1º Ano");
+      assert.equal(yearlyOnYearly.durationLabel, "1º Ano (12 Meses)");
     }
     console.log("[Cenário 2] PASS — Cupom exclusivo Anual rejeitado no Mensal (com SystemErrorLog) e aprovado no Anual com cálculo anual exato.");
 

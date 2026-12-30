@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { CouponService } from "@/lib/coupons";
+import { formatCouponPricingSummary } from "@/lib/coupon-pricing";
 import { auth } from "@/auth";
 import { logSystemError } from "@/lib/errors/service";
 
@@ -109,21 +110,26 @@ export async function POST(request: Request) {
     const durationLabel = CouponService.formatDurationLabel(coupon.durationMonths, resolvedCycle);
 
     let summaryText = "";
-    if (resolvedCycle === "YEARLY") {
+    if (pricing?.breakdown) {
+      summaryText = formatCouponPricingSummary(pricing.breakdown);
+    } else if (resolvedCycle === "YEARLY") {
       const monthlyEq = (disc / 12).toFixed(2).replace(".", ",");
       if (coupon.durationMonths === 0) {
-        summaryText = `R$ ${disc.toFixed(2)}/ano (equivale a R$ ${monthlyEq}/mês) permanente — economia de R$ ${savings.toFixed(2)}/ano`;
-      } else if (coupon.durationMonths === 1) {
-        summaryText = `R$ ${disc.toFixed(2)} no 1º ano (equivale a R$ ${monthlyEq}/mês; depois R$ ${orig.toFixed(2)}/ano)`;
+        summaryText = `R$ ${disc.toFixed(2).replace(".", ",")}/ano (equivale a R$ ${monthlyEq}/mês) permanente — economia de R$ ${savings.toFixed(2).replace(".", ",")}/ano`;
+      } else if (coupon.durationMonths === 12) {
+        summaryText = `R$ ${disc.toFixed(2).replace(".", ",")} no 1º ano (12 meses por R$ ${monthlyEq}/mês; renovação R$ ${orig.toFixed(2).replace(".", ",")}/ano)`;
+      } else if (coupon.durationMonths > 12) {
+        const years = Math.max(1, Math.ceil(coupon.durationMonths / 12));
+        summaryText = `R$ ${disc.toFixed(2).replace(".", ",")}/ano nos ${years} primeiros anos (equivale a R$ ${monthlyEq}/mês; depois R$ ${orig.toFixed(2).replace(".", ",")}/ano)`;
       } else {
-        summaryText = `R$ ${disc.toFixed(2)}/ano nos ${coupon.durationMonths} primeiros anos (equivale a R$ ${monthlyEq}/mês; depois R$ ${orig.toFixed(2)}/ano)`;
+        summaryText = `R$ ${disc.toFixed(2).replace(".", ",")} no 1º ano (equivale a R$ ${monthlyEq}/mês; renovação R$ ${orig.toFixed(2).replace(".", ",")}/ano)`;
       }
     } else if (coupon.durationMonths === 0) {
-      summaryText = `R$ ${disc.toFixed(2)}/mês permanente (economia de R$ ${savings.toFixed(2)}/mês)`;
+      summaryText = `R$ ${disc.toFixed(2).replace(".", ",")}/mês permanente (economia de R$ ${savings.toFixed(2).replace(".", ",")}/mês)`;
     } else if (coupon.durationMonths === 1) {
-      summaryText = `R$ ${disc.toFixed(2)} no primeiro mês (depois R$ ${orig.toFixed(2)}/mês)`;
+      summaryText = `R$ ${disc.toFixed(2).replace(".", ",")} no primeiro mês (depois R$ ${orig.toFixed(2).replace(".", ",")}/mês)`;
     } else {
-      summaryText = `R$ ${disc.toFixed(2)}/mês nos ${coupon.durationMonths} primeiros meses (depois R$ ${orig.toFixed(2)}/mês)`;
+      summaryText = `R$ ${disc.toFixed(2).replace(".", ",")}/mês nos ${coupon.durationMonths} primeiros meses (depois R$ ${orig.toFixed(2).replace(".", ",")}/mês)`;
     }
 
     return NextResponse.json({
@@ -156,6 +162,16 @@ export async function POST(request: Request) {
             savingsPerCycle: savings,
             cycle: resolvedCycle,
             summaryText,
+            ...(pricing?.breakdown
+              ? {
+                  billingCyclesWithDiscount: pricing.breakdown.billingCyclesWithDiscount,
+                  promoMonthsInCycle: pricing.breakdown.promoMonthsInCycle,
+                  regularMonthsInCycle: pricing.breakdown.regularMonthsInCycle,
+                  promoMonthlyAmount: pricing.breakdown.promoMonthlyAmount,
+                  regularMonthlyAmount: pricing.breakdown.regularMonthlyAmount,
+                  effectiveMonthlyAmount: pricing.breakdown.effectiveMonthlyAmount,
+                }
+              : {}),
           }
         : null,
       suggestedPlanSlug,

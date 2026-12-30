@@ -4,6 +4,7 @@ import { getSessionWorkspaceId } from "@/lib/workspace";
 import { prisma } from "@/lib/prisma";
 import { getPaymentGateway } from "@/lib/payments";
 import { CouponService } from "@/lib/coupons";
+import { getDiscountBillingCycles } from "@/lib/coupon-pricing";
 import { PlanHistoryService } from "@/lib/plan-history";
 import { handleApiError } from "@/lib/errors/service";
 
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const currentPlanPrice = Number(subscription.plan.price);
+    const currentPlanPrice = Number(subscription.plan.monthlyPrice || subscription.plan.price);
     if (currentPlanPrice <= 0) {
       return NextResponse.json(
         {
@@ -63,12 +64,20 @@ export async function POST(request: Request) {
       );
     }
 
+    // 2. Valida cupom para CLIENTE BASE respeitando o ciclo atual da assinatura
+    const subscriptionCycle: "MONTHLY" | "YEARLY" =
+      subscription.billingCycle === "YEARLY" ? "YEARLY" : "MONTHLY";
+
     // Se já possui cupom ativo não expirado
+    const currentRequiredCycles = getDiscountBillingCycles(
+      subscription.discountDurationMonths ?? 0,
+      subscriptionCycle
+    );
     const hasActiveDiscount =
       subscription.couponId !== null &&
       (subscription.discountDurationMonths === 0 ||
-        (subscription.discountDurationMonths !== null &&
-          subscription.discountCyclesUsed < subscription.discountDurationMonths));
+        (subscription.discountedAmount !== null &&
+          subscription.discountCyclesUsed < currentRequiredCycles));
 
     if (hasActiveDiscount) {
       return NextResponse.json(
@@ -80,10 +89,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    // 2. Valida cupom para CLIENTE BASE respeitando o ciclo atual da assinatura
-    const subscriptionCycle: "MONTHLY" | "YEARLY" =
-      subscription.billingCycle === "YEARLY" ? "YEARLY" : "MONTHLY";
 
     const validation = await CouponService.validateCouponForTarget({
       code: cleanCode,
@@ -110,18 +115,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const originalAmount = subscription.originalPlanAmount
-      ? Number(subscription.originalPlanAmount)
-      : validation.pricing.originalAmount.toNumber();
+    const originalAmount = validation.pricing.originalAmount.toNumber();
     const discountedAmount = validation.pricing.discountedAmount.toNumber();
+    const billingCyclesWithDiscount =
+      validation.pricing.breakdown?.billingCyclesWithDiscount ??
+      getDiscountBillingCycles(validation.coupon.durationMonths, subscriptionCycle);
 
     // 3. Atualizar Assinatura no Asaas se existir asaasSubscriptionId
     const gateway = getPaymentGateway();
     if (subscription.asaasSubscriptionId) {
       const description =
-        validation.coupon.durationMonths > 0
-          ? `Cupom ${validation.coupon.code} aplicado: ${validation.coupon.durationMonths} faturas de R$ ${discountedAmount.toFixed(2)} e demais de R$ ${originalAmount.toFixed(2)}`
-          : `Cupom ${validation.coupon.code} aplicado: Recorrência de R$ ${discountedAmount.toFixed(2)}`;
+        validation.coupon.durationMonths === 0
+          ? `Cupom ${validation.coupon.code} aplicado: Recorrência de R$ ${discountedAmount.toFixed(2)}`
+          : subscriptionCycle === "YEARLY"
+          ? `Cupom ${validation.coupon.code} aplicado (${validation.durationLabel}): ${
+              billingCyclesWithDiscount === 1
+                ? "1ª anuidade"
+                : `${billingCyclesWithDiscount} anuidades`
+            } de R$ ${discountedAmount.toFixed(2)} e renovações de R$ ${originalAmount.toFixed(2)}/ano`
+          : `Cupom ${validation.coupon.code} aplicado: ${validation.coupon.durationMonths} faturas de R$ ${discountedAmount.toFixed(2)} e demais de R$ ${originalAmount.toFixed(2)}`;
 
       const updateResult = await gateway.updateSubscription({
         subscriptionId: subscription.asaasSubscriptionId,
@@ -149,6 +161,17 @@ export async function POST(request: Request) {
 
     // 4. Atualizar Subscription no banco de dados e registrar CouponRedemption
     await prisma.$transaction(async (tx) => {
+      await tx.couponRedemption.updateMany({
+        where: {
+          workspaceId,
+          subscriptionId: subscription.id,
+          status: "ACTIVE",
+        },
+        data: {
+          status: "CANCELED",
+        },
+      });
+
       await tx.subscription.update({
         where: { id: subscription.id },
         data: {
@@ -167,6 +190,7 @@ export async function POST(request: Request) {
           workspaceId,
           userId: userId || null,
           planId: subscription.planId,
+          subscriptionId: subscription.id,
           originalAmount,
           discountedAmount,
           durationMonths: validation.coupon.durationMonths,

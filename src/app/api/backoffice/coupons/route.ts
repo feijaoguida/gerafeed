@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSuperAdmin } from "@/lib/superadmin";
 import { CouponService } from "@/lib/coupons";
-import { calculateAnnualPlanPrice } from "@/lib/pricing";
+import { validateDurationForCycle } from "@/lib/coupon-pricing";
 import { logSystemError } from "@/lib/errors/service";
 import type { CouponDiscountType, CouponCustomerType, CouponBillingCycle } from "@prisma/client";
 
@@ -160,6 +160,14 @@ export async function POST(request: Request) {
       ? billingCycle
       : "BOTH";
 
+    const durationValidation = validateDurationForCycle(parsedDuration, resolvedBillingCycle);
+    if (!durationValidation.valid) {
+      return NextResponse.json(
+        { error: durationValidation.error || "Duração de desconto inválida para o ciclo selecionado." },
+        { status: 400 }
+      );
+    }
+
     // 7. Validação de sanidade financeira contra os planos selecionados
     const targetPlans = await prisma.plan.findMany({
       where: { id: { in: planIds } },
@@ -172,11 +180,24 @@ export async function POST(request: Request) {
     for (const plan of targetPlans) {
       try {
         if (resolvedBillingCycle === "MONTHLY" || resolvedBillingCycle === "BOTH") {
-          CouponService.calculateCouponPricing(plan.monthlyPrice, discountType, numDiscountValue);
+          CouponService.calculateCouponPricingForCycle({
+            monthlyPrice: plan.monthlyPrice,
+            annualDiscountPercent: plan.annualDiscountPercent,
+            billingCycle: "MONTHLY",
+            discountType,
+            discountValue: numDiscountValue,
+            durationMonths: parsedDuration,
+          });
         }
         if (resolvedBillingCycle === "YEARLY" || resolvedBillingCycle === "BOTH") {
-          const annualPrice = calculateAnnualPlanPrice(plan.monthlyPrice, plan.annualDiscountPercent);
-          CouponService.calculateCouponPricing(annualPrice, discountType, numDiscountValue);
+          CouponService.calculateCouponPricingForCycle({
+            monthlyPrice: plan.monthlyPrice,
+            annualDiscountPercent: plan.annualDiscountPercent,
+            billingCycle: "YEARLY",
+            discountType,
+            discountValue: numDiscountValue,
+            durationMonths: parsedDuration,
+          });
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Erro no cálculo de precificação.";

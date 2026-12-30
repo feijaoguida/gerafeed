@@ -1,7 +1,12 @@
 import { Prisma, CouponDiscountType, CouponCustomerType, CouponBillingCycle } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logSystemError } from "@/lib/errors/service";
-import { calculateAnnualPlanPrice } from "@/lib/pricing";
+import {
+  calculateCouponPricingForCycle as calculateCyclePricingPure,
+  formatCouponDurationLabel,
+  validateDurationForCycle,
+  type CouponCyclePricingBreakdown,
+} from "@/lib/coupon-pricing";
 
 export type DecimalLike = number | string | Prisma.Decimal;
 
@@ -9,6 +14,7 @@ export interface CouponPricingResult {
   originalAmount: Prisma.Decimal;
   discountedAmount: Prisma.Decimal;
   discountSaved: Prisma.Decimal;
+  breakdown?: CouponCyclePricingBreakdown;
 }
 
 export interface ValidateCouponParams {
@@ -76,25 +82,41 @@ export class CouponService {
 
   /**
    * Formata o rótulo de duração para exibição ao usuário e logs.
-   * 0 -> "Para Sempre", 1 -> "Primeiro Mês" / "1º Ano", N -> "N Primeiros Meses" / "N Primeiros Anos"
    */
   static formatDurationLabel(
     durationMonths: number,
-    billingCycle?: "MONTHLY" | "YEARLY" | null
+    billingCycle?: "MONTHLY" | "YEARLY" | "BOTH" | null
   ): string {
-    if (durationMonths === 0) {
-      return "Para Sempre";
-    }
-    if (billingCycle === "YEARLY") {
-      if (durationMonths === 1) {
-        return "1º Ano";
-      }
-      return `${durationMonths} Primeiros Anos`;
-    }
-    if (durationMonths === 1) {
-      return "Primeiro Mês";
-    }
-    return `${durationMonths} Primeiros Meses`;
+    return formatCouponDurationLabel(durationMonths, billingCycle);
+  }
+
+  /**
+   * Calcula a precificação de um cupom considerando o ciclo (Mensal ou Anual)
+   * e a duração em meses (com prorrateio proporcional no 1º ano para YEARLY).
+   */
+  static calculateCouponPricingForCycle(params: {
+    monthlyPrice: DecimalLike;
+    annualDiscountPercent: DecimalLike;
+    billingCycle: "MONTHLY" | "YEARLY";
+    discountType: CouponDiscountType;
+    discountValue: DecimalLike;
+    durationMonths: number;
+  }): CouponPricingResult {
+    const breakdown = calculateCyclePricingPure({
+      monthlyPrice: this.toDecimal(params.monthlyPrice).toNumber(),
+      annualDiscountPercent: this.toDecimal(params.annualDiscountPercent).toNumber(),
+      billingCycle: params.billingCycle,
+      discountType: params.discountType,
+      discountValue: this.toDecimal(params.discountValue).toNumber(),
+      durationMonths: params.durationMonths,
+    });
+
+    return {
+      originalAmount: this.toDecimal(breakdown.originalAmount),
+      discountedAmount: this.toDecimal(breakdown.discountedAmount),
+      discountSaved: this.toDecimal(breakdown.discountSaved),
+      breakdown,
+    };
   }
 
   /**
@@ -397,6 +419,29 @@ export class CouponService {
         }
       }
 
+      // Validação de compatibilidade entre durationMonths e o ciclo selecionado
+      const durationValidation = validateDurationForCycle(coupon.durationMonths, resolvedCycle);
+      if (!durationValidation.valid) {
+        const msg =
+          durationValidation.error ||
+          "A duração configurada para este cupom não é compatível com o ciclo selecionado.";
+        await logSystemError({
+          path: reqPath,
+          module: "BILLING",
+          statusCode: 400,
+          workspaceId: params.workspaceId,
+          userId: params.userId,
+          userEmail: params.userEmail,
+          errorMessage: `Duração inválida do cupom "${coupon.code}" para o ciclo ${resolvedCycle}: ${msg}`,
+          query: { code: coupon.code, durationMonths: coupon.durationMonths, billingCycle: resolvedCycle },
+        });
+        return {
+          valid: false,
+          error: msg,
+          code: "INVALID_DURATION_FOR_CYCLE",
+        };
+      }
+
       // Validação de compatibilidade de plano
       let targetPlan: {
         id: string;
@@ -437,19 +482,14 @@ export class CouponService {
       let pricing: CouponPricingResult | undefined;
       if (targetPlan) {
         try {
-          const basePlanPrice =
-            resolvedCycle === "YEARLY"
-              ? calculateAnnualPlanPrice(
-                  targetPlan.monthlyPrice,
-                  targetPlan.annualDiscountPercent
-                )
-              : targetPlan.monthlyPrice;
-
-          pricing = this.calculateCouponPricing(
-            basePlanPrice,
-            coupon.discountType,
-            coupon.discountValue
-          );
+          pricing = this.calculateCouponPricingForCycle({
+            monthlyPrice: targetPlan.monthlyPrice,
+            annualDiscountPercent: targetPlan.annualDiscountPercent,
+            billingCycle: resolvedCycle,
+            discountType: coupon.discountType,
+            discountValue: coupon.discountValue,
+            durationMonths: coupon.durationMonths,
+          });
         } catch (calcError) {
           const msg = calcError instanceof Error ? calcError.message : "Erro ao calcular desconto do cupom.";
           await logSystemError({
