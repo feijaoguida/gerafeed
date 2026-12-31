@@ -198,6 +198,157 @@ async function run() {
     global.fetch = originalFetch;
   }
 
+  // 4. Unconditional WebP -> JPEG fallback (generic 403/415 error without "webp" keyword)
+  console.log("4. Testing unconditional WebP -> JPEG fallback on generic error...");
+  const fallbackRequests: Array<{ url: string; contentType: string; disposition: string }> = [];
+  global.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+        ? input.toString()
+        : input.url;
+
+    const headerMap = new Map<string, string>();
+    if (init?.headers && typeof init.headers === "object") {
+      for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+        headerMap.set(k.toLowerCase(), v);
+      }
+    }
+
+    if (urlStr.endsWith("/wp-json/wp/v2/media")) {
+      const contentType = headerMap.get("content-type") || "";
+      const disposition = headerMap.get("content-disposition") || "";
+      fallbackRequests.push({ url: urlStr, contentType, disposition });
+
+      if (contentType === "image/webp") {
+        return new Response(
+          JSON.stringify({ code: "forbidden", message: "Acesso recusado pelo firewall." }),
+          { status: 403, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (contentType === "image/jpeg") {
+        return new Response(
+          JSON.stringify({
+            id: 1001,
+            source_url: "https://example.com/wp-content/uploads/fallback-jpeg.jpg",
+          }),
+          { status: 201, headers: { "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    if (urlStr.endsWith("/wp-json/wp/v2/media/1001")) {
+      return new Response(JSON.stringify({ id: 1001 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    return originalFetch(input, init);
+  };
+
+  try {
+    const uploaded = await uploadMediaToWordPressWithUrl(
+      {
+        url: "https://example.com",
+        username: "editor",
+        applicationPassword: "app-password",
+      },
+      dirtyDataUri,
+      "art-fallback-jpeg",
+      "",
+      aiMeta
+    );
+
+    assert.equal(uploaded?.id, 1001);
+    assert.equal(fallbackRequests.length, 2);
+    assert.equal(fallbackRequests[0].contentType, "image/webp");
+    assert.equal(fallbackRequests[1].contentType, "image/jpeg");
+    assert.ok(fallbackRequests[1].disposition.endsWith('.jpg"'));
+    console.log("   [PASS] Unconditional WebP -> JPEG fallback verified.");
+  } finally {
+    global.fetch = originalFetch;
+  }
+
+  // 5. multipart/form-data fallback when both binary uploads fail (406/403)
+  console.log("5. Testing multipart/form-data fallback when binary uploads fail...");
+  const multipartAttempts: Array<{ isFormData: boolean; contentTypeHeader: string | undefined }> = [];
+  global.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const urlStr =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+        ? input.toString()
+        : input.url;
+
+    const headerMap = new Map<string, string>();
+    if (init?.headers && typeof init.headers === "object") {
+      for (const [k, v] of Object.entries(init.headers as Record<string, string>)) {
+        headerMap.set(k.toLowerCase(), v);
+      }
+    }
+
+    if (urlStr.endsWith("/wp-json/wp/v2/media")) {
+      const isFormData = init?.body instanceof FormData;
+      multipartAttempts.push({
+        isFormData,
+        contentTypeHeader: headerMap.get("content-type"),
+      });
+
+      if (!isFormData) {
+        return new Response(
+          JSON.stringify({ message: "Not Acceptable" }),
+          { status: 406, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      const fileField = (init.body as FormData).get("file");
+      assert.ok(fileField instanceof Blob, "multipart fallback must include 'file' Blob field");
+      return new Response(
+        JSON.stringify({
+          id: 1002,
+          source_url: "https://example.com/wp-content/uploads/fallback-multipart.jpg",
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    if (urlStr.endsWith("/wp-json/wp/v2/media/1002")) {
+      return new Response(JSON.stringify({ id: 1002 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    return originalFetch(input, init);
+  };
+
+  try {
+    const uploaded = await uploadMediaToWordPressWithUrl(
+      {
+        url: "https://example.com",
+        username: "editor",
+        applicationPassword: "app-password",
+      },
+      dirtyDataUri,
+      "art-fallback-multipart",
+      "",
+      aiMeta
+    );
+
+    assert.equal(uploaded?.id, 1002);
+    assert.equal(multipartAttempts.length, 3);
+    assert.equal(multipartAttempts[0].contentTypeHeader, "image/webp");
+    assert.equal(multipartAttempts[1].contentTypeHeader, "image/jpeg");
+    assert.equal(multipartAttempts[2].isFormData, true);
+    assert.equal(multipartAttempts[2].contentTypeHeader, undefined);
+    console.log("   [PASS] multipart/form-data fallback verified.");
+  } finally {
+    global.fetch = originalFetch;
+  }
+
   console.log("\n=== ALL WORDPRESS MEDIA METADATA TESTS PASSED ===");
 }
 

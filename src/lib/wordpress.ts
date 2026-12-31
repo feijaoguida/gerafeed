@@ -15,6 +15,7 @@ import {
   DEFAULT_MAX_IMAGE_WIDTH,
   optimizeImageBuffer,
 } from "@/lib/imageProcessor";
+import { logSystemError } from "@/lib/errors/service";
 
 export interface WpCategory {
   id: number;
@@ -191,9 +192,57 @@ export function buildWordPressMediaMetadata(input: {
   };
 }
 
+function inferExtensionFromContentType(contentType: string): string {
+  const lower = (contentType || "").toLowerCase();
+  if (lower.includes("png")) return "png";
+  if (lower.includes("webp")) return "webp";
+  if (lower.includes("gif")) return "gif";
+  return "jpg";
+}
+
+function getSafeRemoteImageUrlForLog(imageUrl: string): string {
+  try {
+    const parsed = new URL(imageUrl);
+    return `${parsed.origin}${parsed.pathname}`.slice(0, 200);
+  } catch {
+    return imageUrl.slice(0, 120);
+  }
+}
+
+async function logWpMediaError(params: {
+  workspaceId?: string | null;
+  articleId: string;
+  suffix?: string;
+  wpUrl: string;
+  imageSourceType: "data-uri" | "local" | "remote";
+  statusCode?: number;
+  errorMessage: string;
+  error?: unknown;
+  extra?: Record<string, unknown>;
+}) {
+  await logSystemError({
+    workspaceId: params.workspaceId || null,
+    module: "WORDPRESS",
+    screen: "Publicação / Upload de Mídia WordPress",
+    path: "/wp-json/wp/v2/media",
+    method: "POST",
+    statusCode: params.statusCode ?? 500,
+    error: params.error,
+    errorMessage: params.errorMessage,
+    query: {
+      articleId: params.articleId,
+      suffix: params.suffix || null,
+      wpUrl: params.wpUrl,
+      imageSourceType: params.imageSourceType,
+      ...(params.extra || {}),
+    },
+  });
+}
+
 /**
  * Uploads an image (Data URI, local file in public/, or remote URL) to WordPress Media Library API (/wp-json/wp/v2/media).
- * Strips EXIF/IPTC/XMP metadata before upload and applies clean editorial/SEO metadata on the WP attachment.
+ * Strips EXIF/IPTC/XMP metadata before upload, falls back automatically from WebP -> JPEG -> multipart/form-data,
+ * applies clean editorial/SEO metadata on the WP attachment, and logs any failure to SystemErrorLog.
  * Returns { id, sourceUrl } on success or null on error.
  */
 export async function uploadMediaToWordPressWithUrl(
@@ -201,9 +250,16 @@ export async function uploadMediaToWordPressWithUrl(
   imageUrl: string,
   articleId: string,
   suffix = "",
-  mediaMetadata?: WpMediaMetadata
+  mediaMetadata?: WpMediaMetadata,
+  workspaceId?: string
 ): Promise<UploadedWpMedia | null> {
   if (!imageUrl || typeof imageUrl !== "string") return null;
+
+  const imageSourceType: "data-uri" | "local" | "remote" = imageUrl.startsWith("data:")
+    ? "data-uri"
+    : imageUrl.startsWith("/")
+    ? "local"
+    : "remote";
 
   try {
     let imageBuffer: Buffer;
@@ -211,26 +267,56 @@ export async function uploadMediaToWordPressWithUrl(
     const safeSuffix = suffix ? `-${suffix.replace(/[^a-zA-Z0-9_-]/g, "")}` : "";
     let contentType = "image/jpeg";
 
-    if (imageUrl.startsWith("data:")) {
+    if (imageSourceType === "data-uri") {
       // Data URI (base64)
       const match = imageUrl.match(/^data:([^;]+);base64,([\s\S]+)$/);
       if (match) {
         contentType = match[1];
         imageBuffer = Buffer.from(match[2], "base64");
       } else {
-        console.warn(`Invalid data URI format for article ${articleId}`);
+        const msg = `Formato de Data URI inválido para o artigo ${articleId}.`;
+        console.warn(msg);
+        await logWpMediaError({
+          workspaceId,
+          articleId,
+          suffix,
+          wpUrl: config.url,
+          imageSourceType,
+          statusCode: 400,
+          errorMessage: msg,
+        });
         return null;
       }
-    } else if (imageUrl.startsWith("/")) {
+    } else if (imageSourceType === "local") {
       // Local file in public directory (strictly bounded to public/)
       const publicDir = path.resolve(process.cwd(), "public");
       const resolvedLocalPath = path.resolve(publicDir, imageUrl.replace(/^\/+/, ""));
       if (!resolvedLocalPath.startsWith(publicDir + path.sep)) {
-        console.warn(`Rejected local media path outside public directory for article ${articleId}`);
+        const msg = `Caminho de mídia local rejeitado fora de public/ para o artigo ${articleId}.`;
+        console.warn(msg);
+        await logWpMediaError({
+          workspaceId,
+          articleId,
+          suffix,
+          wpUrl: config.url,
+          imageSourceType,
+          statusCode: 400,
+          errorMessage: msg,
+        });
         return null;
       }
       if (!fs.existsSync(resolvedLocalPath)) {
-        console.warn(`Local media file not found at ${resolvedLocalPath}`);
+        const msg = `Arquivo de mídia local não encontrado para o artigo ${articleId}: ${path.basename(resolvedLocalPath)}.`;
+        console.warn(msg);
+        await logWpMediaError({
+          workspaceId,
+          articleId,
+          suffix,
+          wpUrl: config.url,
+          imageSourceType,
+          statusCode: 404,
+          errorMessage: msg,
+        });
         return null;
       }
       imageBuffer = await fs.promises.readFile(resolvedLocalPath);
@@ -243,89 +329,194 @@ export async function uploadMediaToWordPressWithUrl(
         signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) {
-        console.warn(`Failed to fetch remote image for WP media upload: HTTP ${res.status}`);
+        const safeRemoteUrl = getSafeRemoteImageUrlForLog(imageUrl);
+        const msg = `Falha ao baixar imagem remota para upload no WordPress (HTTP ${res.status}): ${safeRemoteUrl}`;
+        console.warn(msg);
+        await logWpMediaError({
+          workspaceId,
+          articleId,
+          suffix,
+          wpUrl: config.url,
+          imageSourceType,
+          statusCode: res.status,
+          errorMessage: msg,
+          extra: { remoteUrl: safeRemoteUrl },
+        });
         return null;
       }
       const arrayBuffer = await res.arrayBuffer();
       imageBuffer = Buffer.from(arrayBuffer);
       const mime = res.headers.get("content-type");
-      if (mime) contentType = mime;
+      if (mime) contentType = mime.split(";")[0].trim();
     }
 
-    // Always strip EXIF/IPTC/XMP metadata, resize, and compress to WebP before uploading to WordPress
     const rawImageBuffer = imageBuffer;
-    const isGif = contentType.toLowerCase().includes("gif");
-    const sanitized = isGif
-      ? { buffer: rawImageBuffer, contentType, extension: "gif" }
-      : await optimizeImageBuffer(rawImageBuffer, {
+    const rawContentType = contentType;
+    const isGif = rawContentType.toLowerCase().includes("gif");
+
+    // Attempt 1 optimization: strip EXIF/IPTC/XMP metadata, resize, and compress to WebP
+    let activeBuffer = rawImageBuffer;
+    let activeContentType = rawContentType;
+    let activeExtension = inferExtensionFromContentType(rawContentType);
+
+    if (!isGif) {
+      try {
+        const sanitized = await optimizeImageBuffer(rawImageBuffer, {
           format: "webp",
           maxWidth: DEFAULT_MAX_IMAGE_WIDTH,
           targetBytes: DEFAULT_IMAGE_TARGET_BYTES,
         });
-    imageBuffer = sanitized.buffer;
-    contentType = sanitized.contentType;
+        activeBuffer = sanitized.buffer;
+        activeContentType = sanitized.contentType;
+        activeExtension = sanitized.extension;
+      } catch (sharpErr) {
+        const msg = `Falha ao otimizar imagem para WebP via sharp (artigo ${articleId}); tentando enviar buffer original.`;
+        console.warn(msg, sharpErr);
+        await logWpMediaError({
+          workspaceId,
+          articleId,
+          suffix,
+          wpUrl: config.url,
+          imageSourceType,
+          statusCode: 500,
+          error: sharpErr,
+          errorMessage: `${msg} ${sharpErr instanceof Error ? sharpErr.message : String(sharpErr)}`,
+        });
+        activeBuffer = rawImageBuffer;
+        activeContentType = rawContentType;
+        activeExtension = inferExtensionFromContentType(rawContentType);
+      }
+    }
 
     const cleanFilenameBase = mediaMetadata?.filenameBase
       ? mediaMetadata.filenameBase.replace(/[^a-zA-Z0-9_-]/g, "")
       : "";
-    let filename = cleanFilenameBase
-      ? `${cleanFilenameBase}${safeSuffix}.${sanitized.extension}`
-      : `article-media-${safeArticleId}${safeSuffix}.${sanitized.extension}`;
+    const buildFilename = (ext: string) =>
+      cleanFilenameBase
+        ? `${cleanFilenameBase}${safeSuffix}.${ext}`
+        : `article-media-${safeArticleId}${safeSuffix}.${ext}`;
 
+    let filename = buildFilename(activeExtension);
     const credentials = `${config.username}:${config.applicationPassword}`;
     const base64Auth = Buffer.from(credentials).toString("base64");
+    const attemptLogs: string[] = [];
 
+    // Attempt 1: Binary upload (WebP or original if GIF / sharp fallback)
     let wpMediaRes = await fetch(`${config.url}/wp-json/wp/v2/media`, {
       method: "POST",
       headers: {
         Authorization: `Basic ${base64Auth}`,
-        "Content-Type": contentType,
+        "Content-Type": activeContentType,
         "Content-Disposition": `attachment; filename="${filename}"`,
       },
-      body: new Uint8Array(imageBuffer),
+      body: new Uint8Array(activeBuffer),
       signal: AbortSignal.timeout(25000),
     });
 
-    if (!wpMediaRes.ok && sanitized.extension === "webp") {
-      const firstErrText = await wpMediaRes.text().catch(() => "");
-      const webpRejected =
-        [400, 415, 500].includes(wpMediaRes.status) &&
-        /webp|mime|file type|não permitido|not allowed/i.test(firstErrText);
+    if (!wpMediaRes.ok) {
+      const errText = await wpMediaRes.text().catch(() => "");
+      attemptLogs.push(
+        `Tentativa 1 (${activeContentType} binary): HTTP ${wpMediaRes.status} — ${errText.substring(0, 300)}`
+      );
+    }
 
-      if (webpRejected) {
+    // Attempt 2: Unconditional JPEG fallback when WebP fails with any status !== 401
+    if (!wpMediaRes.ok && wpMediaRes.status !== 401 && activeExtension === "webp") {
+      try {
         const jpegFallback = await optimizeImageBuffer(rawImageBuffer, {
           format: "jpeg",
           maxWidth: DEFAULT_MAX_IMAGE_WIDTH,
           targetBytes: DEFAULT_IMAGE_TARGET_BYTES,
         });
-        filename = cleanFilenameBase
-          ? `${cleanFilenameBase}${safeSuffix}.${jpegFallback.extension}`
-          : `article-media-${safeArticleId}${safeSuffix}.${jpegFallback.extension}`;
+        activeBuffer = jpegFallback.buffer;
+        activeContentType = jpegFallback.contentType;
+        activeExtension = jpegFallback.extension;
+      } catch (jpegSharpErr) {
+        console.warn(`Fallback JPEG sharp optimization failed for article ${articleId}:`, jpegSharpErr);
+        activeBuffer = rawImageBuffer;
+        activeContentType = rawContentType.toLowerCase().includes("png") ? "image/png" : "image/jpeg";
+        activeExtension = inferExtensionFromContentType(activeContentType);
+      }
+      filename = buildFilename(activeExtension);
 
-        wpMediaRes = await fetch(`${config.url}/wp-json/wp/v2/media`, {
-          method: "POST",
-          headers: {
-            Authorization: `Basic ${base64Auth}`,
-            "Content-Type": jpegFallback.contentType,
-            "Content-Disposition": `attachment; filename="${filename}"`,
-          },
-          body: new Uint8Array(jpegFallback.buffer),
-          signal: AbortSignal.timeout(25000),
-        });
-      } else {
-        console.warn(`WordPress Media API upload failed (${wpMediaRes.status}): ${firstErrText.substring(0, 200)}`);
-        return null;
+      wpMediaRes = await fetch(`${config.url}/wp-json/wp/v2/media`, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${base64Auth}`,
+          "Content-Type": activeContentType,
+          "Content-Disposition": `attachment; filename="${filename}"`,
+        },
+        body: new Uint8Array(activeBuffer),
+        signal: AbortSignal.timeout(25000),
+      });
+
+      if (!wpMediaRes.ok) {
+        const errText = await wpMediaRes.text().catch(() => "");
+        attemptLogs.push(
+          `Tentativa 2 (${activeContentType} binary): HTTP ${wpMediaRes.status} — ${errText.substring(0, 300)}`
+        );
+      }
+    }
+
+    // Attempt 3: multipart/form-data fallback for WAFs / ModSecurity / shared hosts
+    if (!wpMediaRes.ok && wpMediaRes.status !== 401) {
+      const formData = new FormData();
+      formData.append(
+        "file",
+        new Blob([new Uint8Array(activeBuffer)], { type: activeContentType }),
+        filename
+      );
+
+      wpMediaRes = await fetch(`${config.url}/wp-json/wp/v2/media`, {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${base64Auth}`,
+        },
+        body: formData,
+        signal: AbortSignal.timeout(25000),
+      });
+
+      if (!wpMediaRes.ok) {
+        const errText = await wpMediaRes.text().catch(() => "");
+        attemptLogs.push(
+          `Tentativa 3 (${activeContentType} multipart/form-data): HTTP ${wpMediaRes.status} — ${errText.substring(0, 300)}`
+        );
       }
     }
 
     if (!wpMediaRes.ok) {
-      const errText = await wpMediaRes.text().catch(() => "");
-      console.warn(`WordPress Media API upload failed (${wpMediaRes.status}): ${errText.substring(0, 200)}`);
+      const summary = `Falha ao enviar mídia ao WordPress após ${attemptLogs.length} tentativa(s): ${attemptLogs.join(" | ")}`;
+      console.warn(summary);
+      await logWpMediaError({
+        workspaceId,
+        articleId,
+        suffix,
+        wpUrl: config.url,
+        imageSourceType,
+        statusCode: wpMediaRes.status,
+        errorMessage: summary,
+        extra: {
+          attempts: attemptLogs.length,
+          finalContentType: activeContentType,
+          finalBytes: activeBuffer.length,
+        },
+      });
       return null;
     }
 
     const mediaData = await wpMediaRes.json();
     if (typeof mediaData?.id !== "number") {
+      const msg = `Resposta inválida da API de mídia do WordPress (campo 'id' ausente) para o artigo ${articleId}.`;
+      console.warn(msg);
+      await logWpMediaError({
+        workspaceId,
+        articleId,
+        suffix,
+        wpUrl: config.url,
+        imageSourceType,
+        statusCode: 502,
+        errorMessage: msg,
+      });
       return null;
     }
 
@@ -355,15 +546,33 @@ export async function uploadMediaToWordPressWithUrl(
       });
       if (!updateRes.ok) {
         const updateErr = await updateRes.text().catch(() => "");
-        console.warn(
-          `WordPress Media metadata update failed (${updateRes.status}) for media ${mediaData.id}: ${updateErr.substring(0, 200)}`
-        );
+        const msg = `WordPress Media metadata update failed (${updateRes.status}) for media ${mediaData.id}: ${updateErr.substring(0, 300)}`;
+        console.warn(msg);
+        await logWpMediaError({
+          workspaceId,
+          articleId,
+          suffix,
+          wpUrl: config.url,
+          imageSourceType,
+          statusCode: updateRes.status,
+          errorMessage: msg,
+          extra: { mediaId: mediaData.id, step: "metadata-update" },
+        });
       }
     } catch (metaErr) {
-      console.warn(
-        `Error updating WordPress Media metadata for media ${mediaData.id}:`,
-        metaErr
-      );
+      const msg = `Erro ao atualizar metadados da mídia ${mediaData.id} no WordPress: ${metaErr instanceof Error ? metaErr.message : String(metaErr)}`;
+      console.warn(msg, metaErr);
+      await logWpMediaError({
+        workspaceId,
+        articleId,
+        suffix,
+        wpUrl: config.url,
+        imageSourceType,
+        statusCode: 500,
+        error: metaErr,
+        errorMessage: msg,
+        extra: { mediaId: mediaData.id, step: "metadata-update" },
+      });
     }
 
     const sourceUrl =
@@ -378,7 +587,18 @@ export async function uploadMediaToWordPressWithUrl(
       sourceUrl,
     };
   } catch (error) {
-    console.warn(`Error uploading media to WordPress for article ${articleId}:`, error);
+    const msg = `Erro inesperado ao enviar mídia ao WordPress para o artigo ${articleId}: ${error instanceof Error ? error.message : String(error)}`;
+    console.warn(msg, error);
+    await logWpMediaError({
+      workspaceId,
+      articleId,
+      suffix,
+      wpUrl: config.url,
+      imageSourceType,
+      statusCode: 500,
+      error,
+      errorMessage: msg,
+    });
     return null;
   }
 }
@@ -391,14 +611,16 @@ export async function uploadMediaToWordPress(
   config: Awaited<ReturnType<typeof getWordPressConfig>>,
   imageUrl: string,
   articleId: string,
-  mediaMetadata?: WpMediaMetadata
+  mediaMetadata?: WpMediaMetadata,
+  workspaceId?: string
 ): Promise<number | null> {
   const uploaded = await uploadMediaToWordPressWithUrl(
     config,
     imageUrl,
     articleId,
     "",
-    mediaMetadata
+    mediaMetadata,
+    workspaceId
   );
   return uploaded ? uploaded.id : null;
 }
@@ -411,7 +633,8 @@ export async function replaceInlineDataUriImagesWithWordPressMedia(
   config: Awaited<ReturnType<typeof getWordPressConfig>>,
   htmlContent: string,
   articleId: string,
-  mediaMetadata?: WpMediaMetadata
+  mediaMetadata?: WpMediaMetadata,
+  workspaceId?: string
 ): Promise<string> {
   if (!htmlContent || !htmlContent.includes("data:image/")) {
     return htmlContent;
@@ -433,7 +656,8 @@ export async function replaceInlineDataUriImagesWithWordPressMedia(
       dataUri,
       articleId,
       `inline-${i + 1}`,
-      mediaMetadata
+      mediaMetadata,
+      workspaceId
     );
     if (uploaded?.sourceUrl) {
       updatedHtml = updatedHtml.split(dataUri).join(uploaded.sourceUrl);
@@ -860,7 +1084,8 @@ export async function publishArticleToWordPress(
     config,
     finalContent,
     articleId,
-    inlineMediaMetadata
+    inlineMediaMetadata,
+    article.workspaceId
   );
 
   // 2. Resolve selected featured media image
@@ -888,7 +1113,13 @@ export async function publishArticleToWordPress(
   // 2 & 3. Upload featured media and resolve tags in parallel
   const [featuredMediaId, wpTagIds] = await Promise.all([
     selectedImageUrl
-      ? uploadMediaToWordPress(config, selectedImageUrl, articleId, featuredMediaMetadata)
+      ? uploadMediaToWordPress(
+          config,
+          selectedImageUrl,
+          articleId,
+          featuredMediaMetadata,
+          article.workspaceId
+        )
       : Promise.resolve(null),
     getOrCreateWordPressTagIds(config, headers, article.tags || []),
   ]);
@@ -970,12 +1201,18 @@ export async function publishArticleToWordPress(
     publishOrigin: options?.publishOrigin,
   });
 
+  const mediaUploadWarning =
+    selectedImageUrl && !featuredMediaId
+      ? "A imagem de capa não pôde ser enviada ao WordPress. Verifique os detalhes em Backoffice > Erros (módulo WORDPRESS)."
+      : null;
+
   return {
     success: true,
     updated: isUpdate,
     wordpressPostId,
     wordpressPostUrl,
     featuredMediaId,
+    mediaUploadWarning,
     article: updatedArticle,
   };
 }
